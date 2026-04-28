@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyexcel_gui"
+version = "0.1.0"
+description = "基于 PySide2 的 Excel/CSV 表格查询与导出工具"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+authors = [
+  { name = "asolutionlab" }
+]
+dependencies = [
+  "PySide2",
+  "pandas",
+  "SQLAlchemy",
+  "openpyxl",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "black>=24.0",
+]
+
+[project.scripts]
+pyexcel_gui = "main:main"
+
+[tool.setuptools]
+py-modules = [
+  "main",
+  "mainWin",
+  "file_service",
+  "query_service",
+  "sql_builder",
+  "style_helper",
+  "table_ui_helper",
+  "join_query_dialog",
+]
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]

@@ -1,0 +1,183 @@
+# -*- coding: utf-8 -*-
+
+################################################################################
+## Form generated from reading UI file 'mainWin.ui'
+##
+## Created by: Qt User Interface Compiler version 5.15.2
+##
+## WARNING! All changes made in this file will be lost when recompiling UI file!
+################################################################################
+
+from PySide2.QtCore import *
+from PySide2.QtGui import *
+from PySide2.QtWidgets import *
+
+
+class Ui_MainWindow(object):
+
+    def setupUi(self, MainWindow):
+        if not MainWindow.objectName():
+            MainWindow.setObjectName(u"MainWindow")
+        MainWindow.resize(1400, 900)
+        self.centralwidget = QWidget(MainWindow)
+        self.centralwidget.setObjectName(u"centralwidget")
+        self.verticalLayout = QVBoxLayout(self.centralwidget)
+        self.verticalLayout.setObjectName(u"verticalLayout")
+        self.verticalLayout.setContentsMargins(12, 12, 12, 12)
+        self.verticalLayout.setSpacing(10)
+        self.set_label_alignment(self.centralwidget)
+
+        self.toolbarGroupBox = QGroupBox(self.centralwidget)
+        self.toolbarGroupBox.setObjectName(u"toolbarGroupBox")
+        self.toolbarLayout = QHBoxLayout(self.toolbarGroupBox)
+        self.toolbarLayout.setObjectName(u"toolbarLayout")
+        self.toolbarLayout.setContentsMargins(12, 10, 12, 10)
+        self.toolbarLayout.setSpacing(8)
+        self.selectFileButton = QPushButton(self.toolbarGroupBox)
+        self.selectFileButton.setObjectName(u"selectFileButton")
+        self.toolbarLayout.addWidget(self.selectFileButton)
+        self.joinQueryButton = QPushButton(self.toolbarGroupBox)
+        self.joinQueryButton.setObjectName(u"joinQueryButton")
+        self.toolbarLayout.addWidget(self.joinQueryButton)
+        self.generateButton = QPushButton(self.toolbarGroupBox)
+        self.generateButton.setObjectName(u"generateButton")
+        self.toolbarLayout.addWidget(self.generateButton)
+        self.saveButton = QPushButton(self.toolbarGroupBox)
+        self.saveButton.setObjectName(u"saveButton")
+        self.toolbarLayout.addWidget(self.saveButton)
+        self.toolbarLayout.addStretch()
+        self.closeButtonContainer = QWidget(self.toolbarGroupBox)
+        self.closeButtonContainer.setObjectName(u"closeButtonContainer")
+        self.closeButtonLayout = QHBoxLayout(self.closeButtonContainer)
+        self.closeButtonLayout.setObjectName(u"closeButtonLayout")
+        self.closeButtonLayout.setContentsMargins(20, 0, 0, 0)
+        self.closeButtonLayout.setSpacing(0)
+        self.closeButtonDivider = QFrame(self.closeButtonContainer)
+        self.closeButtonDivider.setObjectName(u"closeButtonDivider")
+        self.closeButtonDivider.setFrameShape(QFrame.VLine)
+        self.closeButtonDivider.setFrameShadow(QFrame.Sunken)
+        self.closeButtonLayout.addWidget(self.closeButtonDivider)
+        self.closeButtonLayout.addSpacing(12)
+        self.buttonBox = QDialogButtonBox(self.closeButtonContainer)
+        self.buttonBox.setObjectName(u"buttonBox")
+        self.buttonBox.setStandardButtons(QDialogButtonBox.Ok)
+        self.closeButtonLayout.addWidget(self.buttonBox)
+        self.toolbarLayout.addWidget(self.closeButtonContainer)
+        self.verticalLayout.addWidget(self.toolbarGroupBox)
+
+        self.mainVerticalSplitter = QSplitter(self.centralwidget)
+        self.mainVerticalSplitter.setObjectName(u"mainVerticalSplitter")
+        self.mainVerticalSplitter.setOrientation(Qt.Vertical)
+
+        self.topHorizontalSplitter = QSplitter(self.mainVerticalSplitter)
+        self.topHorizontalSplitter.setObjectName(u"topHorizontalSplitter")
+        self.topHorizontalSplitter.setOrientation(Qt.Horizontal)
+
+        self.fieldConfigGroupBox = QGroupBox(self.topHorizontalSplitter)
+        self.fieldConfigGroupBox.setObjectName(u"fieldConfigGroupBox")
+        self.fieldConfigLayout = QVBoxLayout(self.fieldConfigGroupBox)
+        self.fieldConfigLayout.setObjectName(u"fieldConfigLayout")
+        self.fieldConfigLayout.setContentsMargins(12, 10, 12, 12)
+        self.fieldConfigLayout.setSpacing(8)
+        self.headerTabWidget = QTabWidget(self.fieldConfigGroupBox)
+        self.headerTabWidget.setObjectName(u"headerTabWidget")
+        self.fieldConfigLayout.addWidget(self.headerTabWidget)
+        self.expressionGroupBox = QGroupBox(self.fieldConfigGroupBox)
+        self.expressionGroupBox.setObjectName(u"expressionGroupBox")
+        self.expressionGroupLayout = QVBoxLayout(self.expressionGroupBox)
+        self.expressionGroupLayout.setObjectName(u"expressionGroupLayout")
+        self.expressionGroupLayout.setContentsMargins(10, 8, 10, 8)
+        self.expressionGroupLayout.setSpacing(8)
+        self.expressionHeaderLayout = QHBoxLayout()
+        self.expressionHeaderLayout.setObjectName(u"expressionHeaderLayout")
+        self.expressionLabel = QLabel(self.expressionGroupBox)
+        self.expressionLabel.setObjectName(u"expressionLabel")
+        self.expressionHeaderLayout.addWidget(self.expressionLabel)
+        self.expressionHeaderLayout.addStretch()
+        self.addExpressionButton = QPushButton(self.expressionGroupBox)
+        self.addExpressionButton.setObjectName(u"addExpressionButton")
+        self.expressionHeaderLayout.addWidget(self.addExpressionButton)
+        self.expressionGroupLayout.addLayout(self.expressionHeaderLayout)
+        self.expressionEmptyLabel = QLabel(self.expressionGroupBox)
+        self.expressionEmptyLabel.setObjectName(u"expressionEmptyLabel")
+        self.expressionGroupLayout.addWidget(self.expressionEmptyLabel)
+        self.expressionTableWidget = QTableWidget(self.expressionGroupBox)
+        self.expressionTableWidget.setObjectName(u"expressionTableWidget")
+        self.expressionTableWidget.setColumnCount(3)
+        self.expressionTableWidget.setRowCount(0)
+        self.expressionTableWidget.setHorizontalHeaderLabels(
+            [u"表达式", u"别名", u""])
+        self.expressionGroupLayout.addWidget(self.expressionTableWidget)
+        self.fieldConfigLayout.addWidget(self.expressionGroupBox)
+
+        self.sqlPreviewGroupBox = QGroupBox(self.topHorizontalSplitter)
+        self.sqlPreviewGroupBox.setObjectName(u"sqlPreviewGroupBox")
+        self.sqlPreviewLayout = QVBoxLayout(self.sqlPreviewGroupBox)
+        self.sqlPreviewLayout.setObjectName(u"sqlPreviewLayout")
+        self.sqlPreviewLayout.setContentsMargins(12, 10, 12, 12)
+        self.sqlPreviewLayout.setSpacing(8)
+        self.sqlPreviewTextEdit = QTextEdit(self.sqlPreviewGroupBox)
+        self.sqlPreviewTextEdit.setObjectName(u"sqlPreviewTextEdit")
+        self.sqlPreviewTextEdit.setReadOnly(True)
+        self.sqlPreviewLayout.addWidget(self.sqlPreviewTextEdit)
+
+        self.resultGroupBox = QGroupBox(self.mainVerticalSplitter)
+        self.resultGroupBox.setObjectName(u"resultGroupBox")
+        self.resultLayout = QVBoxLayout(self.resultGroupBox)
+        self.resultLayout.setObjectName(u"resultLayout")
+        self.resultLayout.setContentsMargins(12, 10, 12, 12)
+        self.resultLayout.setSpacing(8)
+        self.resultTableWidget = QTableWidget(self.resultGroupBox)
+        self.resultTableWidget.setObjectName(u"resultTableWidget")
+        self.resultTableWidget.setEditTriggers(
+            QAbstractItemView.NoEditTriggers)
+        self.resultLayout.addWidget(self.resultTableWidget)
+
+        self.verticalLayout.addWidget(self.mainVerticalSplitter)
+        MainWindow.setCentralWidget(self.centralwidget)
+        self.menubar = QMenuBar(MainWindow)
+        self.menubar.setObjectName(u"menubar")
+        self.menubar.setGeometry(QRect(0, 0, 1400, 22))
+        MainWindow.setMenuBar(self.menubar)
+        self.statusbar = QStatusBar(MainWindow)
+        self.statusbar.setObjectName(u"statusbar")
+        MainWindow.setStatusBar(self.statusbar)
+
+        self.retranslateUi(MainWindow)
+
+        QMetaObject.connectSlotsByName(MainWindow)
+
+    def set_label_alignment(self, parent_widget):
+        for label in parent_widget.findChildren(QLabel):
+            label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+            label.setMinimumHeight(24)
+
+    def retranslateUi(self, MainWindow):
+        MainWindow.setWindowTitle(
+            QCoreApplication.translate("MainWindow", u"表格文件处理工具", None))
+        self.fieldConfigGroupBox.setTitle(
+            QCoreApplication.translate("MainWindow", u"字段配置", None))
+        self.expressionLabel.setText(
+            QCoreApplication.translate("MainWindow", u"表达式列表", None))
+        self.expressionEmptyLabel.setText(
+            QCoreApplication.translate("MainWindow", u"暂无表达式，点击右侧“新增表达式”开始添加。",
+                                       None))
+        self.addExpressionButton.setText(
+            QCoreApplication.translate("MainWindow", u"新增表达式", None))
+        self.sqlPreviewGroupBox.setTitle(
+            QCoreApplication.translate("MainWindow", u"SQL 预览", None))
+        self.resultGroupBox.setTitle(
+            QCoreApplication.translate("MainWindow", u"检索结果", None))
+        self.selectFileButton.setText(
+            QCoreApplication.translate("MainWindow", u"选择文件", None))
+        self.joinQueryButton.setText(
+            QCoreApplication.translate("MainWindow", u"联合查询", None))
+        self.sqlPreviewTextEdit.setPlaceholderText(
+            QCoreApplication.translate("MainWindow", u"这里会显示可直接使用的 SQL 查询示例",
+                                       None))
+        self.generateButton.setText(
+            QCoreApplication.translate("MainWindow", u"生成", None))
+        self.saveButton.setText(
+            QCoreApplication.translate("MainWindow", u"保存", None))
+        self.buttonBox.button(QDialogButtonBox.Ok).setText(
+            QCoreApplication.translate("MainWindow", u"关闭", None))
