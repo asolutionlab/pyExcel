@@ -284,7 +284,12 @@ class mainWindow(QMainWindow, Ui_MainWindow):
             self.statusbar.showMessage("请先选择文件并生成数据库")
             return
 
-        dialog = JoinQueryDialog(self.table_headers, self)
+        dialog = JoinQueryDialog(
+            self.table_headers,
+            self,
+            apply_callback=None,
+            preview_callback=self.sqlPreviewTextEdit.setPlainText,
+        )
         if dialog.exec_() == QDialog.Accepted:
             self.sqlPreviewTextEdit.setPlainText(dialog.generated_sql)
             self.run_sql_text(dialog.generated_sql)
@@ -293,7 +298,9 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         try:
             self.current_result = execute_sql(self.db_path, sql_text)
         except Exception as error:
+            error_message = f"SQL 执行失败:\n{error}\n\nSQL:\n{sql_text}"
             self.statusbar.showMessage(f"SQL 执行失败: {error}")
+            QMessageBox.critical(self, "SQL 执行失败", error_message)
             return
         self.show_result_table(self.current_result)
         self.statusbar.showMessage(f"已生成 {len(self.current_result)} 条结果")

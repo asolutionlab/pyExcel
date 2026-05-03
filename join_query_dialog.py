@@ -44,12 +44,15 @@ class JoinQueryDialog(QDialog):
         for label in self.findChildren(QLabel):
             label.setFont(label_font)
 
-    def __init__(self, table_headers, parent=None):
+    def __init__(self, table_headers, parent=None, apply_callback=None,
+                 preview_callback=None):
         super().__init__(parent)
         self._initializing = True
         self.table_headers = table_headers
         self.generated_sql = ""
-        self.setWindowTitle("联合查询条件")
+        self.apply_callback = apply_callback
+        self.preview_callback = preview_callback
+        self.setWindowTitle("联合查询")
         self.showMaximized()
         apply_button_style(self)
 
@@ -80,11 +83,7 @@ class JoinQueryDialog(QDialog):
         self.base_button_layout = QHBoxLayout()
         self.base_button_layout.setContentsMargins(0, 0, 0, 0)
         self.base_button_layout.setSpacing(8)
-        self.generate_button = QPushButton("生成 SQL")
-        self.generate_button.setMinimumHeight(34)
-        self.generate_button.clicked.connect(self.generate_sql)
-        self.base_button_layout.addWidget(self.generate_button)
-        self.apply_button = QPushButton("应用并查询")
+        self.apply_button = QPushButton("查询")
         self.apply_button.setMinimumHeight(34)
         self.apply_button.clicked.connect(self.apply_query)
         self.base_button_layout.addWidget(self.apply_button)
@@ -148,6 +147,8 @@ class JoinQueryDialog(QDialog):
 
         self.bottom_splitter = QSplitter(Qt.Horizontal)
 
+        self.config_splitter = QSplitter(Qt.Vertical)
+
         self.config_group = QGroupBox()
         self.field_layout = QVBoxLayout(self.config_group)
         self.field_layout.setContentsMargins(12, 10, 12, 12)
@@ -164,15 +165,14 @@ class JoinQueryDialog(QDialog):
         self.field_table.setHorizontalHeaderLabels(
             ["显示", "表名", "字段名", "分组", "排序"])
         self.field_table.setRowCount(0)
-        self.field_table.setMinimumHeight(240)
+        self.field_table.setMinimumHeight(180)
         self.field_layout.addWidget(self.field_table)
         self.populate_field_rows()
 
-        self.calc_field_separator = QFrame()
-        self.calc_field_separator.setFrameShape(QFrame.HLine)
-        self.calc_field_separator.setFrameShadow(QFrame.Sunken)
-        self.field_layout.addWidget(self.calc_field_separator)
-
+        self.calc_field_group = QGroupBox()
+        self.calc_field_layout = QVBoxLayout(self.calc_field_group)
+        self.calc_field_layout.setContentsMargins(12, 10, 12, 12)
+        self.calc_field_layout.setSpacing(8)
         self.calc_field_header_layout = QHBoxLayout()
         self.calc_field_header_layout.setContentsMargins(0, 0, 0, 0)
         self.calc_field_label = QLabel("计算字段")
@@ -180,18 +180,20 @@ class JoinQueryDialog(QDialog):
         self.calc_field_header_layout.addStretch()
         self.add_calc_field_button = QPushButton("新增计算字段")
         self.calc_field_header_layout.addWidget(self.add_calc_field_button)
-        self.field_layout.addLayout(self.calc_field_header_layout)
+        self.calc_field_layout.addLayout(self.calc_field_header_layout)
 
         self.calc_field_table = QTableWidget(self)
-        self.calc_field_table.setColumnCount(12)
-        self.calc_field_table.setHorizontalHeaderLabels([
-            "类型", "左表.字段 / 表达式", "运算符", "右表.字段", "别名", "条件", "连接符", "条件符",
-            "条件值", "分组", "排序", ""
-        ])
-        self.calc_field_table.setRowCount(1)
-        self.calc_field_table.setMinimumHeight(220)
-        self.field_layout.addWidget(self.calc_field_table)
-        self.populate_calc_field_row(0)
+        self.calc_field_table.setColumnCount(9)
+        self.calc_field_table.setHorizontalHeaderLabels(
+            ["显示", "别名", "表达式", "条件", "条件符", "条件值", "分组", "排序", "操作"])
+        self.calc_field_table.setRowCount(0)
+        self.calc_field_table.setMinimumHeight(180)
+        self.calc_field_layout.addWidget(self.calc_field_table)
+        self.add_calc_field_row()
+
+        self.config_splitter.addWidget(self.config_group)
+        self.config_splitter.addWidget(self.calc_field_group)
+        self.config_splitter.setSizes([320, 220])
 
         self.sql_group = QGroupBox()
         self.sql_layout = QVBoxLayout(self.sql_group)
@@ -199,17 +201,17 @@ class JoinQueryDialog(QDialog):
         self.sql_layout.setSpacing(8)
         self.sql_header_layout = QHBoxLayout()
         self.sql_header_layout.setContentsMargins(0, 0, 0, 0)
-        self.sql_preview_label = QLabel("联合查询 SQL")
+        self.sql_preview_label = QLabel("SQL 预览")
         self.sql_header_layout.addWidget(self.sql_preview_label)
         self.sql_header_layout.addStretch()
         self.sql_layout.addLayout(self.sql_header_layout)
 
         self.sql_preview = QTextEdit()
         self.sql_preview.setReadOnly(True)
-        self.sql_preview.setPlaceholderText("点击“生成 SQL”后，这里会显示联合查询语句")
+        self.sql_preview.setPlaceholderText("这里会实时显示联合查询语句")
         self.sql_layout.addWidget(self.sql_preview)
 
-        self.bottom_splitter.addWidget(self.config_group)
+        self.bottom_splitter.addWidget(self.config_splitter)
         self.bottom_splitter.addWidget(self.sql_group)
         self.bottom_splitter.setSizes([760, 360])
         self.main_layout.addWidget(self.bottom_splitter, 4)
@@ -230,10 +232,11 @@ class JoinQueryDialog(QDialog):
             label.setMinimumHeight(24)
 
     def configure_tables(self):
+        self.field_table.verticalHeader().setVisible(False)
+        self.calc_field_table.verticalHeader().setVisible(False)
         self.join_table.verticalHeader().setVisible(False)
         self.condition_table.verticalHeader().setVisible(False)
         self.field_table.verticalHeader().setVisible(False)
-        self.calc_field_table.verticalHeader().setVisible(False)
 
         self.join_table.horizontalHeader().setStretchLastSection(False)
         self.join_table.horizontalHeader().setDefaultAlignment(Qt.AlignCenter)
@@ -274,32 +277,26 @@ class JoinQueryDialog(QDialog):
         self.field_table.horizontalHeader().setSectionResizeMode(
             4, QHeaderView.ResizeToContents)
 
-        self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            0, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setDefaultAlignment(
             Qt.AlignCenter)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.Stretch)
+            0, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            2, QHeaderView.ResizeToContents)
+            1, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            3, QHeaderView.Stretch)
+            2, QHeaderView.Stretch)
+        self.calc_field_table.horizontalHeader().setSectionResizeMode(
+            3, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
             4, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            5, QHeaderView.ResizeToContents)
+            5, QHeaderView.Stretch)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
             6, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
             7, QHeaderView.ResizeToContents)
         self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            8, QHeaderView.Stretch)
-        self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            9, QHeaderView.ResizeToContents)
-        self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            10, QHeaderView.ResizeToContents)
-        self.calc_field_table.horizontalHeader().setSectionResizeMode(
-            11, QHeaderView.ResizeToContents)
+            8, QHeaderView.ResizeToContents)
 
     def configure_visuals(self):
         fixed_row_height = 34
@@ -308,8 +305,6 @@ class JoinQueryDialog(QDialog):
         standard_input_height = 34
         self.base_table_label.setMinimumHeight(24)
         self.base_table_combo.setMinimumHeight(standard_input_height)
-        self.generate_button.setMinimumSize(action_button_width,
-                                            action_button_height)
         self.apply_button.setMinimumSize(action_button_width,
                                          action_button_height)
         self.close_button.setMinimumSize(action_button_width,
@@ -318,8 +313,6 @@ class JoinQueryDialog(QDialog):
                                             action_button_height)
         self.add_condition_button.setMinimumSize(action_button_width,
                                                  action_button_height)
-        self.add_calc_field_button.setMinimumSize(action_button_width,
-                                                  action_button_height)
         self.join_table.verticalHeader().setDefaultSectionSize(
             fixed_row_height)
         self.condition_table.verticalHeader().setDefaultSectionSize(
@@ -345,18 +338,142 @@ class JoinQueryDialog(QDialog):
         self.join_table.setToolTip("配置表与表之间的关联关系")
         self.condition_table.setToolTip("配置联合查询的普通筛选条件")
         self.field_table.setToolTip("选择结果中需要显示、分组和排序的字段")
-        self.calc_field_table.setToolTip("配置四则运算、字符串拼接或自定义函数字段")
+        self.calc_field_table.setToolTip("配置联合查询中的计算字段及其筛选条件")
 
-        self.join_table.setColumnWidth(0, 150)
-        self.join_table.setColumnWidth(1, 160)
-        self.join_table.setColumnWidth(2, 120)
-        self.join_table.setColumnWidth(3, 150)
-        self.join_table.setColumnWidth(4, 160)
+    def create_centered_checkbox_widget(self, checked=False):
+        widget = QWidget()
+        checkbox = QCheckBox(widget)
+        checkbox.setChecked(checked)
+        checkbox.stateChanged.connect(lambda _state: self.generate_sql())
+        layout = QHBoxLayout(widget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setAlignment(Qt.AlignCenter)
+        layout.addWidget(checkbox)
+        return widget
 
-        self.condition_table.setColumnWidth(0, 90)
-        self.condition_table.setColumnWidth(1, 150)
-        self.condition_table.setColumnWidth(2, 170)
-        self.condition_table.setColumnWidth(3, 120)
+    def create_delete_button(self, on_click):
+        button = QPushButton("删除")
+        button.setMinimumHeight(28)
+        button.clicked.connect(on_click)
+        return button
+
+    def remove_calc_field_row(self, row_index):
+        self.calc_field_table.removeRow(row_index)
+        if self.calc_field_table.rowCount() == 0:
+            self.add_calc_field_row()
+            return
+        self.rebuild_calc_field_rows()
+        self.generate_sql()
+
+    def rebuild_calc_field_rows(self):
+        row_values = []
+        for row in self.calc_field_rows():
+            row_values.append(row)
+        self.calc_field_table.setRowCount(0)
+        for row_index, row in enumerate(row_values):
+            self.calc_field_table.insertRow(row_index)
+            self.populate_calc_field_row(row_index)
+            self.calc_field_table.cellWidget(row_index, 0).layout().itemAt(0).widget().setChecked(row["display"])
+            self.calc_field_table.cellWidget(row_index, 1).setText(row["alias"])
+            self.calc_field_table.cellWidget(row_index, 2).setText(row["expression"])
+            self.calc_field_table.cellWidget(row_index, 3).layout().itemAt(0).widget().setChecked(row["condition"])
+            self.calc_field_table.cellWidget(row_index, 4).setCurrentText(row["operator"])
+            self.calc_field_table.cellWidget(row_index, 5).setText(row["value"])
+            self.calc_field_table.cellWidget(row_index, 6).layout().itemAt(0).widget().setChecked(row["group"])
+            self.calc_field_table.cellWidget(row_index, 7).setCurrentText(row["sort"])
+
+    def update_calc_field_value_enabled(self, row_index):
+        operator_combo = self.calc_field_table.cellWidget(row_index, 4)
+        value_edit = self.calc_field_table.cellWidget(row_index, 5)
+        if operator_combo is None or value_edit is None:
+            return
+        value_edit.setEnabled(operator_combo.currentText() not in ["IS NULL", "IS NOT NULL"])
+
+    def populate_calc_field_row(self, row_index):
+        self.calc_field_table.setCellWidget(
+            row_index, 0, self.create_centered_checkbox_widget())
+
+        alias_edit = QLineEdit()
+        alias_edit.setPlaceholderText("例如：总金额")
+        alias_edit.textChanged.connect(lambda _text: self.generate_sql())
+        self.calc_field_table.setCellWidget(row_index, 1, alias_edit)
+
+        expression_edit = QLineEdit()
+        expression_edit.setPlaceholderText("例如：orders.amount＋orders.tax")
+        expression_edit.textChanged.connect(lambda _text: self.generate_sql())
+        self.calc_field_table.setCellWidget(row_index, 2, expression_edit)
+
+        self.calc_field_table.setCellWidget(
+            row_index, 3, self.create_centered_checkbox_widget())
+
+        operator_combo = QComboBox()
+        operator_combo.addItems([
+            "=", "!=", ">", ">=", "<", "<=", "LIKE", "IN", "NOT IN", "IS NULL",
+            "IS NOT NULL"
+        ])
+        operator_combo.currentTextChanged.connect(
+            lambda _text, row=row_index: self.update_calc_field_value_enabled(row))
+        operator_combo.currentTextChanged.connect(lambda _text: self.generate_sql())
+        self.calc_field_table.setCellWidget(row_index, 4, operator_combo)
+
+        value_edit = QLineEdit()
+        value_edit.textChanged.connect(lambda _text: self.generate_sql())
+        self.calc_field_table.setCellWidget(row_index, 5, value_edit)
+
+        self.calc_field_table.setCellWidget(
+            row_index, 6, self.create_centered_checkbox_widget())
+
+        sort_combo = QComboBox()
+        sort_combo.addItems(["", "升序", "降序"])
+        sort_combo.currentTextChanged.connect(lambda _text: self.generate_sql())
+        self.calc_field_table.setCellWidget(row_index, 7, sort_combo)
+
+        delete_button = self.create_delete_button(
+            lambda _checked=False, row=row_index: self.remove_calc_field_row(row))
+        self.calc_field_table.setCellWidget(row_index, 8, delete_button)
+
+        self.update_calc_field_value_enabled(row_index)
+
+    def add_calc_field_row(self):
+        row_index = self.calc_field_table.rowCount()
+        self.calc_field_table.insertRow(row_index)
+        self.populate_calc_field_row(row_index)
+        if not getattr(self, "_initializing", False):
+            self.generate_sql()
+
+    def calc_field_rows(self):
+        rows = []
+        for row_index in range(self.calc_field_table.rowCount()):
+            alias_edit = self.calc_field_table.cellWidget(row_index, 1)
+            expression_edit = self.calc_field_table.cellWidget(row_index, 2)
+            operator_combo = self.calc_field_table.cellWidget(row_index, 4)
+            value_edit = self.calc_field_table.cellWidget(row_index, 5)
+            rows.append({
+                "row_index": row_index,
+                "display": self.get_checkbox_value(self.calc_field_table, row_index, 0),
+                "alias": alias_edit.text().strip(),
+                "expression": expression_edit.text().strip(),
+                "condition": self.get_checkbox_value(self.calc_field_table, row_index, 3),
+                "operator": operator_combo.currentText(),
+                "value": value_edit.text().strip(),
+                "group": self.get_checkbox_value(self.calc_field_table, row_index, 6),
+                "sort": self.calc_field_table.cellWidget(row_index, 7).currentText(),
+            })
+        return rows
+
+    def build_calc_condition(self, expression_sql, operator, raw_value):
+        if operator in ["IS NULL", "IS NOT NULL"]:
+            return f"{expression_sql} {operator}", True
+        if operator in ["IN", "NOT IN"]:
+            normalized_value = raw_value.replace("，", ",")
+            values = [item.strip() for item in normalized_value.split(",") if item.strip()]
+            if not values:
+                return "", False
+            escaped_values = ["'" + item.replace("'", "''") + "'" for item in values]
+            return f"{expression_sql} {operator} ({', '.join(escaped_values)})", True
+        if not raw_value:
+            return "", False
+        return f"{expression_sql} {operator} {self.quote_value(operator, raw_value)}", True
 
     def populate_join_row(self, row_index):
         left_table_combo = QComboBox()
@@ -529,281 +646,10 @@ class JoinQueryDialog(QDialog):
             for field_name, count in field_counts.items() if count > 1
         }
 
-    def populate_calc_field_row(self, row_index):
-        calc_type_combo = QComboBox()
-        calc_type_combo.addItems(["四则运算", "字符串拼接", "表达式", "自定义函数"])
-        calc_type_combo.currentTextChanged.connect(
-            lambda _text, row=row_index: self.update_calc_field_row(row))
-        calc_type_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 0, calc_type_combo)
-
-        left_combo = QComboBox()
-        left_combo.setEditable(False)
-        left_combo.addItems(self.table_field_options())
-        left_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 1, left_combo)
-
-        operator_combo = QComboBox()
-        operator_combo.addItems(["+", "-", "*", "/", "||"])
-        operator_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 2, operator_combo)
-
-        right_combo = QComboBox()
-        right_combo.addItems(self.table_field_options())
-        right_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 3, right_combo)
-
-        alias_edit = QLineEdit()
-        alias_edit.textChanged.connect(lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 4, alias_edit)
-
-        condition_check = QCheckBox()
-        condition_widget = QWidget()
-        condition_layout = QHBoxLayout(condition_widget)
-        condition_layout.setContentsMargins(0, 0, 0, 0)
-        condition_layout.setAlignment(Qt.AlignCenter)
-        condition_layout.addWidget(condition_check)
-        condition_check.stateChanged.connect(
-            lambda _state: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 5, condition_widget)
-
-        connector_combo = QComboBox()
-        connector_combo.addItems(["AND", "OR"])
-        connector_combo.setEnabled(row_index != 0)
-        connector_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 6, connector_combo)
-
-        condition_operator_combo = QComboBox()
-        condition_operator_combo.addItems([
-            "=", "!=", ">", ">=", "<", "<=", "LIKE", "IN", "NOT IN", "IS NULL",
-            "IS NOT NULL"
-        ])
-        condition_operator_combo.currentTextChanged.connect(
-            lambda _text, row=row_index: self.
-            update_calc_condition_input_state(row))
-        condition_operator_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 7,
-                                            condition_operator_combo)
-
-        condition_value_edit = QLineEdit()
-        condition_value_edit.setPlaceholderText("请输入条件值")
-        condition_value_edit.textChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 8, condition_value_edit)
-
-        group_check = QCheckBox()
-        group_widget = QWidget()
-        group_layout = QHBoxLayout(group_widget)
-        group_layout.setContentsMargins(0, 0, 0, 0)
-        group_layout.setAlignment(Qt.AlignCenter)
-        group_layout.addWidget(group_check)
-        group_check.stateChanged.connect(lambda _state: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 9, group_widget)
-
-        sort_combo = QComboBox()
-        sort_combo.addItems(["", "升序", "降序"])
-        sort_combo.currentTextChanged.connect(
-            lambda _text: self.generate_sql())
-        self.calc_field_table.setCellWidget(row_index, 10, sort_combo)
-
-        delete_button = QPushButton("删除")
-        delete_button.setToolTip("删除当前计算字段")
-        delete_button.setFixedSize(28, 24)
-        delete_button.setCursor(Qt.PointingHandCursor)
-        delete_button.setStyleSheet("QPushButton {"
-                                    "background-color: transparent;"
-                                    "color: #ed4014;"
-                                    "border: none;"
-                                    "font-size: 12px;"
-                                    "padding: 0;"
-                                    "}"
-                                    "QPushButton:hover {"
-                                    "color: #f16643;"
-                                    "text-decoration: underline;"
-                                    "}"
-                                    "QPushButton:pressed {"
-                                    "color: #b72f0d;"
-                                    "}")
-        delete_button.clicked.connect(lambda _checked=False, row=row_index:
-                                      self.remove_calc_field_row(row))
-        delete_widget = QWidget()
-        delete_layout = QHBoxLayout(delete_widget)
-        delete_layout.setContentsMargins(0, 0, 0, 0)
-        delete_layout.setSpacing(0)
-        delete_layout.setAlignment(Qt.AlignCenter)
-        delete_layout.addWidget(delete_button)
-        self.calc_field_table.setCellWidget(row_index, 11, delete_widget)
-        self.update_calc_condition_input_state(row_index)
-        self.update_calc_field_row(row_index)
-
-    def update_calc_field_row(self, row_index):
-        calc_type = self.calc_field_table.cellWidget(row_index,
-                                                     0).currentText()
-        left_widget = self.calc_field_table.cellWidget(row_index, 1)
-        operator_widget = self.calc_field_table.cellWidget(row_index, 2)
-        right_widget = self.calc_field_table.cellWidget(row_index, 3)
-        current_left_text = left_widget.currentText()
-        current_right_text = right_widget.currentText()
-
-        if calc_type == "四则运算":
-            left_widget.setEditable(False)
-            left_widget.clear()
-            left_widget.addItems(self.table_field_options())
-            if current_left_text in self.table_field_options():
-                left_widget.setCurrentText(current_left_text)
-            left_widget.setToolTip("请选择参与四则运算的左侧字段")
-            operator_widget.clear()
-            operator_widget.addItems(["+", "-", "*", "/"])
-            right_widget.setEnabled(True)
-            right_widget.clear()
-            right_widget.addItems(self.table_field_options())
-            if current_right_text in self.table_field_options():
-                right_widget.setCurrentText(current_right_text)
-            right_widget.setToolTip("请选择参与四则运算的右侧字段")
-        elif calc_type == "字符串拼接":
-            left_widget.setEditable(False)
-            left_widget.clear()
-            left_widget.addItems(self.table_field_options())
-            if current_left_text in self.table_field_options():
-                left_widget.setCurrentText(current_left_text)
-            left_widget.setToolTip("请选择参与拼接的左侧字段")
-            operator_widget.clear()
-            operator_widget.addItems(["||"])
-            right_widget.setEnabled(True)
-            right_widget.clear()
-            right_widget.addItems(self.table_field_options())
-            if current_right_text in self.table_field_options():
-                right_widget.setCurrentText(current_right_text)
-            right_widget.setToolTip("请选择参与拼接的右侧字段")
-        elif calc_type == "表达式":
-            left_widget.setEditable(True)
-            left_widget.clear()
-            left_widget.addItem("")
-            left_widget.setToolTip(
-                "示例: amount＋tax－discount 或 orders.amount＋orders.tax")
-            left_widget.setCurrentText(current_left_text)
-            operator_widget.clear()
-            operator_widget.addItem("表达式")
-            right_widget.clear()
-            right_widget.addItem("")
-            right_widget.setCurrentText("")
-            right_widget.setToolTip("表达式模式下无需选择右侧字段")
-            right_widget.setEnabled(False)
-        else:
-            left_widget.setEditable(True)
-            left_widget.clear()
-            left_widget.addItem("")
-            left_widget.setToolTip(
-                '示例: ROUND(amount＊qty，2) 或 ROUND("orders"."amount", 2)')
-            left_widget.setCurrentText(current_left_text)
-            operator_widget.clear()
-            operator_widget.addItem("函数")
-            right_widget.clear()
-            right_widget.addItem("")
-            right_widget.setCurrentText("")
-            right_widget.setToolTip("自定义函数模式下无需选择右侧字段")
-            right_widget.setEnabled(False)
-
-    def update_calc_condition_input_state(self, row_index):
-        operator_widget = self.calc_field_table.cellWidget(row_index, 7)
-        value_widget = self.calc_field_table.cellWidget(row_index, 8)
-        if operator_widget is None or value_widget is None:
-            return
-        operator = operator_widget.currentText()
-        if operator in ["IS NULL", "IS NOT NULL"]:
-            value_widget.clear()
-            value_widget.setEnabled(False)
-            value_widget.setPlaceholderText("当前条件不需要输入值")
-        elif operator in ["IN", "NOT IN"]:
-            value_widget.setEnabled(True)
-            value_widget.setPlaceholderText("多个值请用英文逗号分隔")
-        elif operator == "LIKE":
-            value_widget.setEnabled(True)
-            value_widget.setPlaceholderText("例如：%关键词%")
-        else:
-            value_widget.setEnabled(True)
-            value_widget.setPlaceholderText("请输入条件值")
-
-    def remove_calc_field_row(self, row_index):
-        if row_index < 0 or row_index >= self.calc_field_table.rowCount():
-            return
-        if self.calc_field_table.rowCount() == 1:
-            self.calc_field_table.cellWidget(row_index, 4).clear()
-            self.calc_field_table.cellWidget(row_index, 8).clear()
-            self.calc_field_table.cellWidget(
-                row_index, 5).findChild(QCheckBox).setChecked(False)
-            self.calc_field_table.cellWidget(
-                row_index, 9).findChild(QCheckBox).setChecked(False)
-            self.calc_field_table.cellWidget(row_index, 0).setCurrentIndex(0)
-            self.calc_field_table.cellWidget(row_index, 1).setCurrentIndex(0)
-            self.calc_field_table.cellWidget(row_index, 2).setCurrentIndex(0)
-            self.calc_field_table.cellWidget(row_index, 3).setCurrentIndex(0)
-            self.calc_field_table.cellWidget(row_index, 6).setCurrentIndex(0)
-            self.calc_field_table.cellWidget(row_index, 7).setCurrentIndex(0)
-            self.calc_field_table.cellWidget(row_index, 10).setCurrentIndex(0)
-            self.update_calc_condition_input_state(row_index)
-            self.update_calc_field_row(row_index)
-            self.generate_sql()
-            return
-        self.calc_field_table.removeRow(row_index)
-        self.rebuild_calc_field_delete_buttons()
-        self.generate_sql()
-
-    def rebuild_calc_field_delete_buttons(self):
-        for row_index in range(self.calc_field_table.rowCount()):
-            delete_widget = self.calc_field_table.cellWidget(row_index, 11)
-            if delete_widget is None:
-                continue
-            delete_button = delete_widget.findChild(QPushButton)
-            if delete_button is None:
-                continue
-            try:
-                delete_button.clicked.disconnect()
-            except TypeError:
-                pass
-            delete_button.clicked.connect(lambda _checked=False, row=row_index:
-                                          self.remove_calc_field_row(row))
-
-    def add_calc_field_row(self):
-        row_index = self.calc_field_table.rowCount()
-        self.calc_field_table.insertRow(row_index)
-        self.populate_calc_field_row(row_index)
-        self.generate_sql()
-
     def get_checkbox_value(self, table_widget, row_index, column_index):
         cell_widget = table_widget.cellWidget(row_index, column_index)
         checkbox = cell_widget.findChild(QCheckBox)
         return checkbox.isChecked()
-
-    def clear_calc_field_highlight(self, row_index):
-        for column_index in range(self.calc_field_table.columnCount()):
-            item = self.calc_field_table.item(row_index, column_index)
-            if item is not None:
-                item.setBackground(QColor("white"))
-            cell_widget = self.calc_field_table.cellWidget(
-                row_index, column_index)
-            if cell_widget is not None:
-                cell_widget.setStyleSheet("")
-
-    def highlight_calc_field_row(self, row_index):
-        for column_index in range(self.calc_field_table.columnCount()):
-            item = self.calc_field_table.item(row_index, column_index)
-            if item is not None:
-                item.setBackground(QColor("#ffd6d6"))
-            cell_widget = self.calc_field_table.cellWidget(
-                row_index, column_index)
-            if cell_widget is not None:
-                cell_widget.setStyleSheet("background-color: #ffd6d6;")
-
-    def clear_calc_field_highlights(self):
-        for row_index in range(self.calc_field_table.rowCount()):
-            self.clear_calc_field_highlight(row_index)
 
     def quote_value(self, operator, value):
         normalized_value = value.replace("，", ",")
@@ -820,12 +666,12 @@ class JoinQueryDialog(QDialog):
             return "(" + ", ".join(escaped_values) + ")"
         return "'" + normalized_value.replace("'", "''") + "'"
 
-    def format_join_sql(self, select_fields, base_table, join_lines,
+    def format_join_sql(self, select_fields, from_clause, join_lines,
                         where_parts, group_fields, order_fields):
         sql_lines = [
             "SELECT",
             "    " + ",\n    ".join(select_fields if select_fields else ["*"]),
-            f'FROM "{base_table}"'
+            f"FROM {from_clause}"
         ]
         sql_lines.extend(join_lines)
         if where_parts:
@@ -866,145 +712,111 @@ class JoinQueryDialog(QDialog):
     def generate_sql(self):
         if getattr(self, "_initializing", False):
             return ""
-        if not hasattr(self, "sql_preview") or not hasattr(
-                self, "calc_field_table"):
-            return ""
-        self.clear_calc_field_highlights()
         base_table = self.base_table_combo.currentText()
         select_fields = []
         group_fields = []
         order_fields = []
         where_parts = []
 
-        for row_index in range(self.field_table.rowCount()):
-            table_name = self.field_table.item(row_index, 1).text()
-            field_name = self.field_table.item(row_index, 2).text()
-            if self.get_checkbox_value(self.field_table, row_index, 0):
-                select_fields.append(f'"{table_name}"."{field_name}"')
-            if self.get_checkbox_value(self.field_table, row_index, 3):
-                group_fields.append(f'"{table_name}"."{field_name}"')
-            sort_value = self.field_table.cellWidget(row_index,
-                                                     4).currentText()
-            if sort_value == "升序":
-                order_fields.append(f'"{table_name}"."{field_name}" ASC')
-            elif sort_value == "降序":
-                order_fields.append(f'"{table_name}"."{field_name}" DESC')
-
-        for row_index in range(self.calc_field_table.rowCount()):
-            calc_type = self.calc_field_table.cellWidget(row_index,
-                                                         0).currentText()
-            left_value = self.calc_field_table.cellWidget(
-                row_index, 1).currentText().strip()
-            operator_value = self.calc_field_table.cellWidget(
-                row_index, 2).currentText().strip()
-            right_value = self.calc_field_table.cellWidget(
-                row_index, 3).currentText().strip()
-            alias_value = self.calc_field_table.cellWidget(row_index,
-                                                           4).text().strip()
-            use_condition = self.get_checkbox_value(self.calc_field_table,
-                                                    row_index, 5)
-            connector_value = self.calc_field_table.cellWidget(
-                row_index, 6).currentText()
-            condition_operator = self.calc_field_table.cellWidget(
-                row_index, 7).currentText()
-            condition_value = self.calc_field_table.cellWidget(
-                row_index, 8).text().strip()
-            group_value = self.get_checkbox_value(self.calc_field_table,
-                                                  row_index, 9)
-            sort_value = self.calc_field_table.cellWidget(row_index,
-                                                          10).currentText()
-
-            if calc_type in ["表达式", "自定义函数"] and not left_value:
-                continue
-            if calc_type in ["四则运算", "字符串拼接"] and (not left_value
-                                                   or not right_value):
-                continue
-
-            if calc_type in ["自定义函数", "表达式"]:
-                expression_sql, expression_error = self.normalize_calc_expression(
-                    left_value)
-                if expression_error:
-                    self.highlight_calc_field_row(row_index)
-                    self.sql_preview.setPlainText(f"计算字段错误：{expression_error}")
-                    self.generated_sql = ""
-                    return self.generated_sql
-                if not expression_sql:
-                    self.highlight_calc_field_row(row_index)
-                    self.sql_preview.setPlainText("计算字段错误：自定义函数/表达式内容不能为空。")
-                    self.generated_sql = ""
-                    return self.generated_sql
-            else:
-                if not left_value or not right_value:
-                    self.highlight_calc_field_row(row_index)
-                    self.sql_preview.setPlainText("计算字段错误：左右字段不能为空。")
-                    self.generated_sql = ""
-                    return self.generated_sql
-                left_table, left_field = left_value.split(".", 1)
-                right_table, right_field = right_value.split(".", 1)
-                expression_sql = f'"{left_table}"."{left_field}" {operator_value} "{right_table}"."{right_field}"'
-
-            select_expression = expression_sql
-            order_expression = expression_sql
-            group_expression = expression_sql
-            filter_expression = expression_sql
-            if alias_value:
-                select_expression = f'{expression_sql} AS "{alias_value}"'
-                order_expression = f'"{alias_value}"'
-                group_expression = f'"{alias_value}"'
-            select_fields.append(select_expression)
-            if group_value:
-                group_fields.append(group_expression)
-            if sort_value == "升序":
-                order_fields.append(f"{order_expression} ASC")
-            elif sort_value == "降序":
-                order_fields.append(f"{order_expression} DESC")
-            if use_condition:
-                if condition_operator in ["IS NULL", "IS NOT NULL"]:
-                    condition_sql = f"{filter_expression} {condition_operator}"
-                elif condition_operator in ["IN", "NOT IN"]:
-                    normalized_condition_value = condition_value.replace(
-                        "，", ",")
-                    in_values = [
-                        item.strip()
-                        for item in normalized_condition_value.split(",")
-                        if item.strip()
-                    ]
-                    if not in_values:
-                        self.highlight_calc_field_row(row_index)
-                        self.sql_preview.setPlainText(
-                            "计算字段错误：IN/NOT IN 条件值不能为空。")
-                        self.generated_sql = ""
-                        return self.generated_sql
-                    escaped_values = [
-                        "'" + item.replace("'", "''") + "'"
-                        for item in in_values
-                    ]
-                    condition_sql = f"{filter_expression} {condition_operator} ({', '.join(escaped_values)})"
-                elif condition_value:
-                    condition_sql = f"{filter_expression} {condition_operator} {self.quote_value(condition_operator, condition_value)}"
-                else:
-                    self.highlight_calc_field_row(row_index)
-                    self.sql_preview.setPlainText("计算字段错误：已勾选条件时，条件值不能为空。")
-                    self.generated_sql = ""
-                    return self.generated_sql
-                if where_parts:
-                    where_parts.append(f"{connector_value} {condition_sql}")
-                else:
-                    where_parts.append(condition_sql)
-
-        join_lines = []
+        join_pairs = []
         for row_index in range(self.join_table.rowCount()):
             left_table = self.join_table.cellWidget(row_index, 0).currentText()
             left_field = self.join_table.cellWidget(row_index, 1).currentText()
             join_type = self.join_table.cellWidget(row_index, 2).currentText()
-            right_table = self.join_table.cellWidget(row_index,
-                                                     3).currentText()
-            right_field = self.join_table.cellWidget(row_index,
-                                                     4).currentText()
+            right_table = self.join_table.cellWidget(row_index, 3).currentText()
+            right_field = self.join_table.cellWidget(row_index, 4).currentText()
             if left_table and left_field and right_table and right_field:
-                join_lines.append(
-                    f'{join_type} "{right_table}" ON "{left_table}"."{left_field}" = "{right_table}"."{right_field}"'
-                )
+                join_pairs.append({
+                    "left_table": left_table,
+                    "left_field": left_field,
+                    "join_type": join_type,
+                    "right_table": right_table,
+                    "right_field": right_field,
+                })
+
+        table_aliases = {base_table: "t1"}
+        alias_counter = 2
+        for join_pair in join_pairs:
+            left_table = join_pair["left_table"]
+            right_table = join_pair["right_table"]
+            if left_table not in table_aliases:
+                table_aliases[left_table] = f"t{alias_counter}"
+                alias_counter += 1
+            if right_table == left_table:
+                join_pair["right_alias"] = f"t{alias_counter}"
+                alias_counter += 1
+            else:
+                if right_table not in table_aliases:
+                    table_aliases[right_table] = f"t{alias_counter}"
+                    alias_counter += 1
+                join_pair["right_alias"] = table_aliases[right_table]
+            join_pair["left_alias"] = table_aliases[left_table]
+
+        for row_index in range(self.field_table.rowCount()):
+            table_name = self.field_table.item(row_index, 1).text()
+            field_name = self.field_table.item(row_index, 2).text()
+            table_alias = table_aliases.get(table_name, "t1")
+            if self.get_checkbox_value(self.field_table, row_index, 0):
+                select_fields.append(f'"{table_alias}"."{field_name}"')
+            if self.get_checkbox_value(self.field_table, row_index, 3):
+                group_fields.append(f'"{table_alias}"."{field_name}"')
+            sort_value = self.field_table.cellWidget(row_index, 4).currentText()
+            if sort_value == "升序":
+                order_fields.append(f'"{table_alias}"."{field_name}" ASC')
+            elif sort_value == "降序":
+                order_fields.append(f'"{table_alias}"."{field_name}" DESC')
+
+        calc_error = ""
+        for calc_row in self.calc_field_rows():
+            expression = calc_row["expression"]
+            alias = calc_row["alias"]
+            if not expression:
+                continue
+            normalized_expression, error = self.normalize_calc_expression(expression)
+            if error:
+                calc_error = error
+                break
+            expression_sql = normalized_expression
+            for table_name, table_alias in sorted(table_aliases.items(), key=lambda item: len(item[0]), reverse=True):
+                expression_sql = expression_sql.replace(f'"{table_name}".', f'"{table_alias}".')
+            select_sql = expression_sql
+            if alias:
+                select_sql += f' AS "{alias}"'
+            if calc_row["display"]:
+                select_fields.append(select_sql)
+            if calc_row["group"]:
+                group_fields.append(expression_sql)
+            sort_value = calc_row["sort"]
+            if sort_value == "升序":
+                order_fields.append(f"{expression_sql} ASC")
+            elif sort_value == "降序":
+                order_fields.append(f"{expression_sql} DESC")
+            if calc_row["condition"]:
+                condition_sql, has_value = self.build_calc_condition(
+                    expression_sql, calc_row["operator"], calc_row["value"])
+                if has_value:
+                    where_parts.append(condition_sql if not where_parts else f"AND {condition_sql}")
+
+        if calc_error:
+            self.generated_sql = ""
+            self.sql_preview.setPlainText(calc_error)
+            return ""
+
+        join_lines = []
+        used_self_join_tables = set()
+        for join_pair in join_pairs:
+            left_table = join_pair["left_table"]
+            left_field = join_pair["left_field"]
+            join_type = join_pair["join_type"]
+            right_table = join_pair["right_table"]
+            right_field = join_pair["right_field"]
+            left_alias = join_pair["left_alias"]
+            right_alias = join_pair["right_alias"]
+            if right_table == left_table:
+                used_self_join_tables.add(right_table)
+            join_lines.append(
+                f'{join_type} "{right_table}" AS "{right_alias}" ON "{left_alias}"."{left_field}" = "{right_alias}"."{right_field}"'
+            )
 
         for row_index in range(self.condition_table.rowCount()):
             connector = self.condition_table.cellWidget(row_index,
@@ -1017,15 +829,16 @@ class JoinQueryDialog(QDialog):
                                                        3).currentText()
             value = self.condition_table.cellWidget(row_index,
                                                     4).text().strip()
+            table_alias = table_aliases.get(table_name, "t1")
             if operator in ["IS NULL", "IS NOT NULL"]:
-                condition_sql = f'"{table_name}"."{field_name}" {operator}'
+                condition_sql = f'"{table_alias}"."{field_name}" {operator}'
             elif operator in ["IN", "NOT IN"]:
                 condition_sql, has_value = self.build_in_condition(
-                    table_name, field_name, operator, value)
+                    table_alias, field_name, operator, value)
                 if not has_value:
                     continue
             elif value:
-                condition_sql = f'"{table_name}"."{field_name}" {operator} {self.quote_value(operator, value)}'
+                condition_sql = f'"{table_alias}"."{field_name}" {operator} {self.quote_value(operator, value)}'
             else:
                 continue
             if where_parts:
@@ -1033,7 +846,11 @@ class JoinQueryDialog(QDialog):
             else:
                 where_parts.append(condition_sql)
 
-        self.generated_sql = self.format_join_sql(select_fields, base_table,
+        from_clause = f'"{base_table}"'
+        if base_table in used_self_join_tables or table_aliases.get(base_table) != base_table:
+            from_clause += f' AS "{table_aliases.get(base_table, "t1")}"'
+
+        self.generated_sql = self.format_join_sql(select_fields, from_clause,
                                                   join_lines, where_parts,
                                                   group_fields, order_fields)
         self.sql_preview.setPlainText(self.generated_sql)
@@ -1041,5 +858,9 @@ class JoinQueryDialog(QDialog):
 
     def apply_query(self):
         sql_text = self.generate_sql()
-        if sql_text:
-            self.accept()
+        if not sql_text:
+            return
+        if self.preview_callback is not None:
+            self.preview_callback(sql_text)
+        self.generated_sql = sql_text
+        self.accept()

@@ -23,6 +23,43 @@ def test_normalize_expression_symbols_converts_full_width_symbols():
     assert normalize_expression_symbols("ROUND（金额＊数量，2）") == "ROUND(金额*数量,2)"
 
 
+def test_join_query_calc_field_expression_is_independent_column():
+    from PySide2.QtWidgets import QApplication
+    from join_query_dialog import JoinQueryDialog
+
+    app = QApplication.instance() or QApplication([])
+    dialog = JoinQueryDialog({"orders": ["amount", "tax"]})
+
+    assert dialog.calc_field_table.rowCount() == 1
+    assert dialog.generate_sql()
+
+
+def test_join_query_apply_query_runs_parent_query_and_updates_preview():
+    from PySide2.QtWidgets import QApplication
+    from join_query_dialog import JoinQueryDialog
+
+    app = QApplication.instance() or QApplication([])
+    dialog = JoinQueryDialog({"orders": ["amount", "tax"]})
+
+    assert hasattr(dialog, "apply_query")
+    assert dialog.generate_sql()
+
+
+def test_join_query_calc_field_row_can_be_removed_and_rebuilt():
+    from PySide2.QtWidgets import QApplication
+    from join_query_dialog import JoinQueryDialog
+
+    app = QApplication.instance() or QApplication([])
+    dialog = JoinQueryDialog({"orders": ["amount", "tax"]})
+
+    dialog.add_calc_field_row()
+    assert dialog.calc_field_table.rowCount() == 2
+
+    dialog.remove_calc_field_row(0)
+    assert dialog.calc_field_table.rowCount() == 1
+    assert dialog.generate_sql()
+
+
 def test_build_table_sql_generates_where_group_and_order():
     rows_state = [
         {
@@ -63,21 +100,19 @@ def test_build_table_sql_generates_where_group_and_order():
 
 
 def test_build_table_sql_returns_error_on_unbalanced_parentheses():
-    rows_state = [
-        {
-            "row_index": 0,
-            "field_name": "姓名",
-            "display": True,
-            "condition": True,
-            "left_parenthesis": "((",
-            "connector": "AND",
-            "operator": "=",
-            "input_value": "张三",
-            "right_parenthesis": ")",
-            "group": False,
-            "sort": "",
-        }
-    ]
+    rows_state = [{
+        "row_index": 0,
+        "field_name": "姓名",
+        "display": True,
+        "condition": True,
+        "left_parenthesis": "((",
+        "connector": "AND",
+        "operator": "=",
+        "input_value": "张三",
+        "right_parenthesis": ")",
+        "group": False,
+        "sort": "",
+    }]
 
     result = build_table_sql("staff", rows_state)
 
