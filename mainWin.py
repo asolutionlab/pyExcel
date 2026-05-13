@@ -116,10 +116,62 @@ class Ui_MainWindow(object):
         self.sqlPreviewLayout.setObjectName(u"sqlPreviewLayout")
         self.sqlPreviewLayout.setContentsMargins(12, 10, 12, 12)
         self.sqlPreviewLayout.setSpacing(8)
+        self.filterToolbarLayout = QHBoxLayout()
+        self.filterToolbarLayout.setObjectName(u"filterToolbarLayout")
+        self.queryModeLabel = QLabel(self.sqlPreviewGroupBox)
+        self.queryModeLabel.setObjectName(u"queryModeLabel")
+        self.filterToolbarLayout.addWidget(self.queryModeLabel)
+        self.queryModeComboBox = QComboBox(self.sqlPreviewGroupBox)
+        self.queryModeComboBox.setObjectName(u"queryModeComboBox")
+        self.queryModeComboBox.addItems([u"单表查询", u"多表查询"])
+        self.filterToolbarLayout.addWidget(self.queryModeComboBox)
+        self.baseTableLabel = QLabel(self.sqlPreviewGroupBox)
+        self.baseTableLabel.setObjectName(u"baseTableLabel")
+        self.filterToolbarLayout.addWidget(self.baseTableLabel)
+        self.baseTableComboBox = QComboBox(self.sqlPreviewGroupBox)
+        self.baseTableComboBox.setObjectName(u"baseTableComboBox")
+        self.filterToolbarLayout.addWidget(self.baseTableComboBox)
+        self.enableJoinCheckBox = QCheckBox(self.sqlPreviewGroupBox)
+        self.enableJoinCheckBox.setObjectName(u"enableJoinCheckBox")
+        self.filterToolbarLayout.addWidget(self.enableJoinCheckBox)
+        self.addJoinRowButton = QPushButton(self.sqlPreviewGroupBox)
+        self.addJoinRowButton.setObjectName(u"addJoinRowButton")
+        self.filterToolbarLayout.addWidget(self.addJoinRowButton)
+        self.removeJoinRowButton = QPushButton(self.sqlPreviewGroupBox)
+        self.removeJoinRowButton.setObjectName(u"removeJoinRowButton")
+        self.filterToolbarLayout.addWidget(self.removeJoinRowButton)
+        self.selectAllFilterButton = QPushButton(self.sqlPreviewGroupBox)
+        self.selectAllFilterButton.setObjectName(u"selectAllFilterButton")
+        self.filterToolbarLayout.addWidget(self.selectAllFilterButton)
+        self.addFilterRowButton = QPushButton(self.sqlPreviewGroupBox)
+        self.addFilterRowButton.setObjectName(u"addFilterRowButton")
+        self.filterToolbarLayout.addWidget(self.addFilterRowButton)
+        self.clearFilterButton = QPushButton(self.sqlPreviewGroupBox)
+        self.clearFilterButton.setObjectName(u"clearFilterButton")
+        self.filterToolbarLayout.addWidget(self.clearFilterButton)
+        self.clearSortButton = QPushButton(self.sqlPreviewGroupBox)
+        self.clearSortButton.setObjectName(u"clearSortButton")
+        self.filterToolbarLayout.addWidget(self.clearSortButton)
+        self.filterToolbarLayout.addStretch()
+        self.sqlPreviewLayout.addLayout(self.filterToolbarLayout)
         self.sqlPreviewTextEdit = QTextEdit(self.sqlPreviewGroupBox)
         self.sqlPreviewTextEdit.setObjectName(u"sqlPreviewTextEdit")
-        self.sqlPreviewTextEdit.setReadOnly(True)
+        self.sqlPreviewTextEdit.hide()
         self.sqlPreviewLayout.addWidget(self.sqlPreviewTextEdit)
+        self.joinTableWidget = QTableWidget(self.sqlPreviewGroupBox)
+        self.joinTableWidget.setObjectName(u"joinTableWidget")
+        self.joinTableWidget.setColumnCount(5)
+        self.joinTableWidget.setRowCount(0)
+        self.joinTableWidget.setHorizontalHeaderLabels(
+            [u"左表", u"左字段", u"关联类型", u"右表", u"右字段"])
+        self.sqlPreviewLayout.addWidget(self.joinTableWidget)
+        self.filterTableWidget = QTableWidget(self.sqlPreviewGroupBox)
+        self.filterTableWidget.setObjectName(u"filterTableWidget")
+        self.filterTableWidget.setColumnCount(9)
+        self.filterTableWidget.setRowCount(0)
+        self.filterTableWidget.setHorizontalHeaderLabels(
+            [u"字段名", u"筛选", u"左括号", u"连接符", u"条件符", u"条件值", u"右括号", u"排序", u"表名"])
+        self.sqlPreviewLayout.addWidget(self.filterTableWidget)
 
         self.resultGroupBox = QGroupBox(self.mainVerticalSplitter)
         self.resultGroupBox.setObjectName(u"resultGroupBox")
@@ -165,19 +217,37 @@ class Ui_MainWindow(object):
         self.addExpressionButton.setText(
             QCoreApplication.translate("MainWindow", u"新增表达式", None))
         self.sqlPreviewGroupBox.setTitle(
-            QCoreApplication.translate("MainWindow", u"SQL 预览", None))
+            QCoreApplication.translate("MainWindow", u"筛选条件", None))
         self.resultGroupBox.setTitle(
-            QCoreApplication.translate("MainWindow", u"检索结果", None))
+            QCoreApplication.translate("MainWindow", u"查询结果", None))
         self.selectFileButton.setText(
-            QCoreApplication.translate("MainWindow", u"选择文件", None))
+            QCoreApplication.translate("MainWindow", u"导入数据表格", None))
+        self.queryModeLabel.setText(
+            QCoreApplication.translate("MainWindow", u"查询模式", None))
+        self.baseTableLabel.setText(
+            QCoreApplication.translate("MainWindow", u"主表", None))
+        self.enableJoinCheckBox.setText(
+            QCoreApplication.translate("MainWindow", u"启用表关联", None))
+        self.addJoinRowButton.setText(
+            QCoreApplication.translate("MainWindow", u"新增关联", None))
+        self.removeJoinRowButton.setText(
+            QCoreApplication.translate("MainWindow", u"删除关联", None))
+        self.selectAllFilterButton.setText(
+            QCoreApplication.translate("MainWindow", u"全选筛选", None))
+        self.addFilterRowButton.setText(
+            QCoreApplication.translate("MainWindow", u"新增条件", None))
+        self.clearFilterButton.setText(
+            QCoreApplication.translate("MainWindow", u"清空筛选", None))
+        self.clearSortButton.setText(
+            QCoreApplication.translate("MainWindow", u"清空排序", None))
         self.sqlPreviewTextEdit.setPlaceholderText(
-            QCoreApplication.translate("MainWindow", u"这里会显示可直接使用的 SQL 查询示例",
+            QCoreApplication.translate("MainWindow", u"请输入筛选条件，例如：\n\"姓名\" = '张三' AND \"部门\" = '销售部'",
                                        None))
         self.generateButton.setText(
-            QCoreApplication.translate("MainWindow", u"生成", None))
+            QCoreApplication.translate("MainWindow", u"查询", None))
         self.clearDatabaseButton.setText(
             QCoreApplication.translate("MainWindow", u"清空数据库", None))
         self.saveButton.setText(
-            QCoreApplication.translate("MainWindow", u"保存", None))
+            QCoreApplication.translate("MainWindow", u"导出", None))
         self.buttonBox.button(QDialogButtonBox.Ok).setText(
             QCoreApplication.translate("MainWindow", u"关闭", None))

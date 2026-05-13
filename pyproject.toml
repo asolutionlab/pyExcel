@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyexcel_gui"
-version = "0.1.0"
+version = "0.2.0"
 description = "基于 PySide2 的 Excel/CSV 表格查询与导出工具"
 readme = "README.md"
 requires-python = ">=3.11"

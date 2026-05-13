@@ -1,7 +1,8 @@
 from PySide2.QtCore import Qt
-from PySide2.QtGui import QFont
+from PySide2.QtGui import QFont, QFontDatabase
 from PySide2.QtWidgets import (
     QApplication,
+    QCheckBox,
     QFileDialog,
     QHBoxLayout,
     QLineEdit,
@@ -21,8 +22,11 @@ import pandas as pd
 from file_service import (clear_database_tables, create_empty_database,
                           import_file_to_database, remove_table_from_database)
 from query_service import execute_sql, save_dataframe_to_excel
-from sql_builder import normalize_expression
+from sql_builder import build_table_sql, normalize_expression
 from style_helper import apply_button_style, set_button_role
+from table_ui_helper import (create_checkbox_widget, create_combo_widget,
+                             create_operator_widget, create_parenthesis_widget,
+                             create_value_widget)
 from mainWin import Ui_MainWindow
 
 
@@ -67,6 +71,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.set_ui_fonts()
         apply_button_style(self)
         set_button_role(self.saveButton, "save")
+        set_button_role(self.clearDatabaseButton, "danger")
         set_button_role(self.buttonBox.button(self.buttonBox.Ok), "danger")
         self.selected_file = ""
         self.db_path = create_empty_database()
@@ -78,6 +83,16 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.generateButton.clicked.connect(self.generate_result)
         self.saveButton.clicked.connect(self.save_result)
         self.clearDatabaseButton.clicked.connect(self.clear_database)
+        self.selectAllFilterButton.clicked.connect(self.select_all_filters)
+        self.addFilterRowButton.clicked.connect(self.add_filter_row)
+        self.clearFilterButton.clicked.connect(self.clear_filters)
+        self.clearSortButton.clicked.connect(self.clear_sorts)
+        self.queryModeComboBox.currentTextChanged.connect(self.on_query_mode_changed)
+        self.baseTableComboBox.currentTextChanged.connect(self.on_base_table_changed)
+        self.enableJoinCheckBox.stateChanged.connect(self.update_query_mode_ui)
+        self.enableJoinCheckBox.stateChanged.connect(self.populate_join_table)
+        self.addJoinRowButton.clicked.connect(self.add_join_row)
+        self.removeJoinRowButton.clicked.connect(self.remove_join_row)
         self.buttonBox.accepted.connect(self.close_tool)
         self.headerTabWidget.setTabPosition(self.headerTabWidget.North)
         self.headerTabWidget.setTabsClosable(True)
@@ -89,8 +104,26 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.configure_main_window_layout()
         self.showMaximized()
 
+    def get_platform_font_family(self):
+        preferred_families = []
+        if sys.platform.startswith("win"):
+            preferred_families = ["Microsoft YaHei UI", "Microsoft YaHei"]
+        elif sys.platform == "darwin":
+            preferred_families = ["PingFang SC", "Helvetica Neue", ".AppleSystemUIFont"]
+        else:
+            preferred_families = ["Noto Sans CJK SC", "WenQuanYi Micro Hei", "DejaVu Sans"]
+
+        available_families = set(QFontDatabase().families())
+        for family in preferred_families:
+            if family in available_families:
+                return family
+        return ""
+
     def set_ui_fonts(self):
         base_font = QFont()
+        font_family = self.get_platform_font_family()
+        if font_family:
+            base_font.setFamily(font_family)
         base_font.setPointSize(12)
         self.setFont(base_font)
 
@@ -114,12 +147,18 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.generateButton.setMinimumWidth(button_width)
         self.saveButton.setMinimumWidth(button_width)
         self.clearDatabaseButton.setMinimumWidth(button_width)
+        self.selectAllFilterButton.setMinimumWidth(button_width)
+        self.clearFilterButton.setMinimumWidth(button_width)
+        self.clearSortButton.setMinimumWidth(button_width)
         self.buttonBox.button(self.buttonBox.Ok).setMinimumWidth(button_width)
 
         self.selectFileButton.setMinimumHeight(button_height)
         self.generateButton.setMinimumHeight(button_height)
         self.saveButton.setMinimumHeight(button_height)
         self.clearDatabaseButton.setMinimumHeight(button_height)
+        self.selectAllFilterButton.setMinimumHeight(button_height)
+        self.clearFilterButton.setMinimumHeight(button_height)
+        self.clearSortButton.setMinimumHeight(button_height)
         self.buttonBox.button(
             self.buttonBox.Ok).setMinimumHeight(button_height)
         self.addExpressionButton.setMinimumHeight(button_height)
@@ -129,9 +168,47 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.topHorizontalSplitter.setSizes([860, 420])
         self.mainVerticalSplitter.setSizes([520, 320])
         standard_input_height = 34
-        self.sqlPreviewTextEdit.setFont(QFont("Menlo", 12))
-        self.sqlPreviewTextEdit.setLineWrapMode(self.sqlPreviewTextEdit.NoWrap)
+        self.sqlPreviewTextEdit.setFont(QFont(self.font().family(), 12))
+        self.sqlPreviewTextEdit.setLineWrapMode(self.sqlPreviewTextEdit.WidgetWidth)
         self.sqlPreviewTextEdit.setStyleSheet("QTextEdit { padding: 8px; }")
+        self.filterTableWidget.verticalHeader().setVisible(False)
+        self.filterTableWidget.verticalHeader().setDefaultSectionSize(34)
+        self.filterTableWidget.setAlternatingRowColors(True)
+        self.filterTableWidget.horizontalHeader().setDefaultAlignment(
+            Qt.AlignCenter)
+        self.filterTableWidget.horizontalHeader().setStretchLastSection(False)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            0, self.filterTableWidget.horizontalHeader().Stretch)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            1, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            2, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            3, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            4, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            5, self.filterTableWidget.horizontalHeader().Stretch)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            6, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            7, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.filterTableWidget.horizontalHeader().setSectionResizeMode(
+            8, self.filterTableWidget.horizontalHeader().ResizeToContents)
+        self.joinTableWidget.verticalHeader().setVisible(False)
+        self.joinTableWidget.verticalHeader().setDefaultSectionSize(34)
+        self.joinTableWidget.setAlternatingRowColors(True)
+        self.joinTableWidget.horizontalHeader().setDefaultAlignment(Qt.AlignCenter)
+        self.joinTableWidget.horizontalHeader().setSectionResizeMode(
+            0, self.joinTableWidget.horizontalHeader().Stretch)
+        self.joinTableWidget.horizontalHeader().setSectionResizeMode(
+            1, self.joinTableWidget.horizontalHeader().Stretch)
+        self.joinTableWidget.horizontalHeader().setSectionResizeMode(
+            2, self.joinTableWidget.horizontalHeader().ResizeToContents)
+        self.joinTableWidget.horizontalHeader().setSectionResizeMode(
+            3, self.joinTableWidget.horizontalHeader().Stretch)
+        self.joinTableWidget.horizontalHeader().setSectionResizeMode(
+            4, self.joinTableWidget.horizontalHeader().Stretch)
         self.resultTableWidget.setAlternatingRowColors(True)
         self.resultTableWidget.horizontalHeader().setDefaultAlignment(
             Qt.AlignCenter)
@@ -159,6 +236,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.expressionEmptyLabel.setStyleSheet(
             "color: #808695; padding: 6px 2px; font-size: 12px;")
         self.update_expression_panel_state()
+        self.update_query_mode_ui()
 
     def initialize_expression_table(self):
         self.expressionTableWidget.setRowCount(0)
@@ -173,7 +251,117 @@ class mainWindow(QMainWindow, Ui_MainWindow):
 
     def on_tab_changed(self, _index):
         self.clear_expression_table()
-        self.refresh_sql_examples()
+        self.refresh_base_table_options()
+        self.populate_filter_table()
+
+    def on_query_mode_changed(self, _text):
+        self.update_query_mode_ui()
+        self.refresh_base_table_options()
+        self.populate_filter_table()
+
+    def on_base_table_changed(self, _table_name):
+        if self.queryModeComboBox.currentText() == "多表查询":
+            self.populate_filter_table()
+            self.populate_join_table()
+
+    def update_query_mode_ui(self):
+        is_multi_table_mode = self.queryModeComboBox.currentText() == "多表查询"
+        self.baseTableLabel.setVisible(is_multi_table_mode)
+        self.baseTableComboBox.setVisible(is_multi_table_mode)
+        self.enableJoinCheckBox.setVisible(is_multi_table_mode)
+        self.joinTableWidget.setVisible(is_multi_table_mode and self.enableJoinCheckBox.isChecked())
+        self.filterTableWidget.setColumnHidden(8, not is_multi_table_mode)
+
+    def refresh_base_table_options(self):
+        current_table_widget = self.get_current_table_widget()
+        current_table_name = ""
+        if current_table_widget is not None:
+            current_table_name = current_table_widget.property("table_name")
+        self.baseTableComboBox.blockSignals(True)
+        self.baseTableComboBox.clear()
+        self.baseTableComboBox.addItems(list(self.table_headers.keys()))
+        if current_table_name:
+            index = self.baseTableComboBox.findText(current_table_name)
+            if index >= 0:
+                self.baseTableComboBox.setCurrentIndex(index)
+        self.baseTableComboBox.blockSignals(False)
+        self.populate_join_table()
+
+    def populate_join_table(self):
+        self.joinTableWidget.setRowCount(0)
+        if self.queryModeComboBox.currentText() != "多表查询":
+            return
+        if not self.enableJoinCheckBox.isChecked():
+            return
+        if self.baseTableComboBox.count() <= 1:
+            return
+        self.add_join_row()
+
+    def add_join_row(self):
+        if self.queryModeComboBox.currentText() != "多表查询":
+            return
+        if not self.enableJoinCheckBox.isChecked():
+            return
+        row_index = self.joinTableWidget.rowCount()
+        self.joinTableWidget.insertRow(row_index)
+        self.populate_join_row(row_index)
+
+    def remove_join_row(self):
+        row_index = self.joinTableWidget.currentRow()
+        if row_index < 0:
+            row_index = self.joinTableWidget.rowCount() - 1
+        if row_index < 0:
+            return
+        self.joinTableWidget.removeRow(row_index)
+
+    def populate_join_row(self, row_index):
+        table_names = list(self.table_headers.keys())
+        left_table_combo = create_combo_widget(self.refresh_sql_examples, table_names)
+        right_table_combo = create_combo_widget(self.refresh_sql_examples, table_names)
+        join_type_combo = create_combo_widget(self.refresh_sql_examples,
+                                              ["INNER JOIN", "LEFT JOIN"])
+        left_field_combo = create_combo_widget(self.refresh_sql_examples, [])
+        right_field_combo = create_combo_widget(self.refresh_sql_examples, [])
+        left_table_combo.currentTextChanged.connect(
+            lambda _text, row=row_index: self.update_join_fields(row))
+        right_table_combo.currentTextChanged.connect(
+            lambda _text, row=row_index: self.update_join_fields(row))
+        self.joinTableWidget.setCellWidget(row_index, 0, left_table_combo)
+        self.joinTableWidget.setCellWidget(row_index, 1, left_field_combo)
+        self.joinTableWidget.setCellWidget(row_index, 2, join_type_combo)
+        self.joinTableWidget.setCellWidget(row_index, 3, right_table_combo)
+        self.joinTableWidget.setCellWidget(row_index, 4, right_field_combo)
+        if self.baseTableComboBox.currentText():
+            left_table_combo.setCurrentText(self.baseTableComboBox.currentText())
+        self.update_join_fields(row_index)
+
+    def update_join_fields(self, row_index):
+        left_table_combo = self.joinTableWidget.cellWidget(row_index, 0)
+        right_table_combo = self.joinTableWidget.cellWidget(row_index, 3)
+        if left_table_combo is None or right_table_combo is None:
+            return
+        left_table = left_table_combo.currentText()
+        right_table = right_table_combo.currentText()
+        left_field_combo = self.joinTableWidget.cellWidget(row_index, 1)
+        right_field_combo = self.joinTableWidget.cellWidget(row_index, 4)
+        available_right_tables = [
+            table_name for table_name in self.table_headers.keys()
+            if table_name != left_table
+        ]
+        current_right_table = right_table
+        right_table_combo.blockSignals(True)
+        right_table_combo.clear()
+        right_table_combo.addItems(available_right_tables)
+        if current_right_table in available_right_tables:
+            right_table_combo.setCurrentText(current_right_table)
+        elif available_right_tables:
+            right_table_combo.setCurrentIndex(0)
+        right_table_combo.blockSignals(False)
+        right_table = right_table_combo.currentText()
+        left_field_combo.clear()
+        right_field_combo.clear()
+        left_field_combo.addItems(self.table_headers.get(left_table, {}).get("headers", []))
+        right_field_combo.addItems(self.table_headers.get(right_table, {}).get("headers", []))
 
     def update_expression_panel_state(self):
         has_rows = self.expressionTableWidget.rowCount() > 0
@@ -286,7 +474,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
             latest_table_name = next(reversed(imported_table_headers))
             self.headerTabWidget.setCurrentIndex(
                 list(self.table_headers.keys()).index(latest_table_name))
-        self.refresh_sql_examples()
+        self.populate_filter_table()
         self.resultTableWidget.clear()
         self.resultTableWidget.setRowCount(0)
         self.resultTableWidget.setColumnCount(0)
@@ -303,7 +491,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
             QMessageBox.critical(self, "SQL 执行失败", error_message)
             return
         self.show_result_table(self.current_result)
-        self.statusbar.showMessage(f"已生成 {len(self.current_result)} 条结果")
+        self.statusbar.showMessage(f"已查询到 {len(self.current_result)} 条结果")
 
     def show_headers(self, table_headers):
         self.headerTabWidget.clear()
@@ -335,6 +523,148 @@ class mainWindow(QMainWindow, Ui_MainWindow):
             return None
         return current_widget.findChild(QTableWidget)
 
+    def populate_filter_table(self):
+        self.filterTableWidget.setRowCount(0)
+        self.add_filter_row()
+
+    def add_filter_row(self):
+        table_widget = self.get_current_table_widget()
+        if self.queryModeComboBox.currentText() == "多表查询":
+            if not self.table_headers:
+                return
+            row_index = self.filterTableWidget.rowCount()
+            self.filterTableWidget.insertRow(row_index)
+            table_names = list(self.table_headers.keys())
+            default_table_name = self.baseTableComboBox.currentText() or table_names[0]
+            field_combo = create_combo_widget(self.refresh_sql_examples,
+                                              self.table_headers.get(default_table_name, {}).get("headers", []))
+            self.filterTableWidget.setCellWidget(row_index, 0, field_combo)
+            self.filterTableWidget.setCellWidget(
+                row_index, 1,
+                create_checkbox_widget(self.refresh_sql_examples, False))
+            self.filterTableWidget.setCellWidget(
+                row_index, 2,
+                create_parenthesis_widget(self.refresh_sql_examples,
+                                          ["", "(", "((", "((("]))
+            self.filterTableWidget.setCellWidget(
+                row_index, 3,
+                create_combo_widget(self.refresh_sql_examples,
+                                    ["AND", "OR"],
+                                    enabled=row_index != 0))
+            operator_widget = create_operator_widget(
+                self.refresh_sql_examples, self.on_operator_changed,
+                self.filterTableWidget, row_index)
+            self.filterTableWidget.setCellWidget(row_index, 4, operator_widget)
+            value_widget = create_value_widget(self.refresh_sql_examples)
+            self.filterTableWidget.setCellWidget(row_index, 5, value_widget)
+            self.filterTableWidget.setCellWidget(
+                row_index, 6,
+                create_parenthesis_widget(self.refresh_sql_examples,
+                                          ["", ")", "))", ")))"]))
+            self.filterTableWidget.setCellWidget(
+                row_index, 7,
+                create_combo_widget(self.refresh_sql_examples,
+                                    ["", "升序", "降序"]))
+            table_name_combo = create_combo_widget(self.refresh_sql_examples, table_names)
+            table_name_combo.setCurrentText(default_table_name)
+            table_name_combo.currentTextChanged.connect(
+                lambda _text, row=row_index: self.update_filter_row_fields(row))
+            self.filterTableWidget.setCellWidget(row_index, 8, table_name_combo)
+            self.update_filter_row_fields(row_index)
+            self.update_value_widget_state(self.filterTableWidget, row_index)
+            return
+
+        if table_widget is None:
+            return
+        table_name = table_widget.property("table_name")
+        headers = self.table_headers.get(table_name, {}).get("headers", [])
+        if not headers:
+            return
+        row_index = self.filterTableWidget.rowCount()
+        self.filterTableWidget.insertRow(row_index)
+        field_combo = create_combo_widget(self.refresh_sql_examples, headers)
+        self.filterTableWidget.setCellWidget(row_index, 0, field_combo)
+        self.filterTableWidget.setCellWidget(
+            row_index, 1,
+            create_checkbox_widget(self.refresh_sql_examples, False))
+        self.filterTableWidget.setCellWidget(
+            row_index, 2,
+            create_parenthesis_widget(self.refresh_sql_examples,
+                                      ["", "(", "((", "((("]))
+        self.filterTableWidget.setCellWidget(
+            row_index, 3,
+            create_combo_widget(self.refresh_sql_examples,
+                                ["AND", "OR"],
+                                enabled=row_index != 0))
+        operator_widget = create_operator_widget(
+            self.refresh_sql_examples, self.on_operator_changed,
+            self.filterTableWidget, row_index)
+        self.filterTableWidget.setCellWidget(row_index, 4, operator_widget)
+        value_widget = create_value_widget(self.refresh_sql_examples)
+        self.filterTableWidget.setCellWidget(row_index, 5, value_widget)
+        self.filterTableWidget.setCellWidget(
+            row_index, 6,
+            create_parenthesis_widget(self.refresh_sql_examples,
+                                      ["", ")", "))", ")))"]))
+        self.filterTableWidget.setCellWidget(
+            row_index, 7,
+            create_combo_widget(self.refresh_sql_examples,
+                                ["", "升序", "降序"]))
+        table_name_combo = create_combo_widget(self.refresh_sql_examples,
+                                               [table_name])
+        self.filterTableWidget.setCellWidget(row_index, 8, table_name_combo)
+        self.update_value_widget_state(self.filterTableWidget, row_index)
+
+    def update_filter_row_fields(self, row_index):
+        table_name_combo = self.filterTableWidget.cellWidget(row_index, 8)
+        field_combo = self.filterTableWidget.cellWidget(row_index, 0)
+        if table_name_combo is None or field_combo is None:
+            return
+        table_name = table_name_combo.currentText()
+        current_field = field_combo.currentText()
+        headers = self.table_headers.get(table_name, {}).get("headers", [])
+        field_combo.blockSignals(True)
+        field_combo.clear()
+        field_combo.addItems(headers)
+        if current_field in headers:
+            field_combo.setCurrentText(current_field)
+        field_combo.blockSignals(False)
+
+    def on_operator_changed(self, table_widget, row_index):
+        self.update_value_widget_state(table_widget, row_index)
+
+    def update_value_widget_state(self, table_widget, row_index):
+        operator = self.get_combo_value(table_widget, row_index, 4)
+        line_edit = table_widget.cellWidget(row_index, 5)
+        if operator in ["IS NULL", "IS NOT NULL"]:
+            line_edit.clear()
+            line_edit.setEnabled(False)
+            line_edit.setPlaceholderText("")
+        elif operator in ["IN", "NOT IN"]:
+            line_edit.setEnabled(True)
+            line_edit.setPlaceholderText("多个值请用逗号分隔")
+        else:
+            line_edit.setEnabled(True)
+            line_edit.setPlaceholderText("")
+
+    def get_checkbox_value(self, table_widget, row_index, column_index):
+        cell_widget = table_widget.cellWidget(row_index, column_index)
+        checkbox = cell_widget.findChild(QCheckBox)
+        return checkbox.isChecked()
+
+    def set_checkbox_value(self, table_widget, row_index, column_index, checked):
+        cell_widget = table_widget.cellWidget(row_index, column_index)
+        checkbox = cell_widget.findChild(QCheckBox)
+        checkbox.setChecked(checked)
+
+    def get_combo_value(self, table_widget, row_index, column_index):
+        combo_box = table_widget.cellWidget(row_index, column_index)
+        return combo_box.currentText()
+
+    def get_input_value(self, table_widget, row_index, column_index):
+        line_edit = table_widget.cellWidget(row_index, column_index)
+        return line_edit.text().strip()
+
     def build_expression_selects(self, table_widget):
         available_fields = [
             table_widget.item(row_index, 0).text()
@@ -360,31 +690,164 @@ class mainWindow(QMainWindow, Ui_MainWindow):
 
     def build_current_sql(self):
         table_widget = self.get_current_table_widget()
-        if table_widget is None:
+        if table_widget is None and self.queryModeComboBox.currentText() != "多表查询":
             return {"table_name": "", "sql": "", "error": "", "error_rows": []}
 
+        if self.queryModeComboBox.currentText() == "多表查询":
+            return self.build_multi_table_sql()
+
         table_name = table_widget.property("table_name")
-        sql_result = {
-            "table_name": table_name,
-            "sql": f'SELECT * FROM "{table_name}"',
-            "error": "",
-            "error_rows": [],
-        }
+        rows_state = []
+        for row_index in range(self.filterTableWidget.rowCount()):
+            rows_state.append({
+                "row_index": row_index,
+                "field_name": self.filterTableWidget.cellWidget(row_index, 0).currentText(),
+                "display": False,
+                "condition": self.get_checkbox_value(self.filterTableWidget, row_index, 1),
+                "left_parenthesis": self.get_combo_value(self.filterTableWidget, row_index, 2),
+                "connector": self.get_combo_value(self.filterTableWidget, row_index, 3),
+                "operator": self.get_combo_value(self.filterTableWidget, row_index, 4),
+                "input_value": self.get_input_value(self.filterTableWidget, row_index, 5),
+                "right_parenthesis": self.get_combo_value(self.filterTableWidget, row_index, 6),
+                "group": False,
+                "sort": self.get_combo_value(self.filterTableWidget, row_index, 7),
+            })
+
+        sql_result = build_table_sql(table_name, rows_state)
         expression_selects = self.build_expression_selects(table_widget)
-        if expression_selects:
-            sql_result["sql"] = (
-                f'SELECT {", ".join(expression_selects)} FROM "{table_name}"')
+        if expression_selects and sql_result["sql"]:
+            sql_result["sql"] = sql_result["sql"].replace(
+                "SELECT *", f"SELECT {', '.join(expression_selects)}", 1)
         return sql_result
 
+    def build_multi_table_sql(self):
+        base_table = self.baseTableComboBox.currentText().strip()
+        if not base_table:
+            return {"table_name": "", "sql": "", "error": "请选择主表", "error_rows": []}
+
+        referenced_tables = set()
+        where_clauses = []
+        order_clauses = []
+        left_parenthesis_count = 0
+        right_parenthesis_count = 0
+
+        for row_index in range(self.filterTableWidget.rowCount()):
+            if not self.get_checkbox_value(self.filterTableWidget, row_index, 1):
+                sort_value = self.get_combo_value(self.filterTableWidget, row_index, 7)
+                if sort_value:
+                    table_name = self.get_combo_value(self.filterTableWidget, row_index, 8)
+                    field_name = self.filterTableWidget.cellWidget(row_index, 0).currentText()
+                    direction = "ASC" if sort_value == "升序" else "DESC"
+                    order_clauses.append(f'"{table_name}"."{field_name}" {direction}')
+                continue
+
+            table_name = self.get_combo_value(self.filterTableWidget, row_index, 8)
+            field_name = self.filterTableWidget.cellWidget(row_index, 0).currentText()
+            operator = self.get_combo_value(self.filterTableWidget, row_index, 4)
+            input_value = self.get_input_value(self.filterTableWidget, row_index, 5)
+            connector = self.get_combo_value(self.filterTableWidget, row_index, 3)
+            left_parenthesis = self.get_combo_value(self.filterTableWidget, row_index, 2)
+            right_parenthesis = self.get_combo_value(self.filterTableWidget, row_index, 6)
+            referenced_tables.add(table_name)
+            left_parenthesis_count += left_parenthesis.count("(")
+            right_parenthesis_count += right_parenthesis.count(")")
+
+            condition_sql = self.build_qualified_condition_sql(table_name, field_name,
+                                                               operator, input_value)
+            if not condition_sql:
+                return {"table_name": base_table, "sql": "", "error": f"字段 {field_name} 的筛选条件不完整", "error_rows": [row_index]}
+
+            clause_parts = []
+            if where_clauses:
+                clause_parts.append(connector or "AND")
+            if left_parenthesis:
+                clause_parts.append(left_parenthesis)
+            clause_parts.append(condition_sql)
+            if right_parenthesis:
+                clause_parts.append(right_parenthesis)
+            where_clauses.append(" ".join(clause_parts))
+
+        if left_parenthesis_count != right_parenthesis_count:
+            return {"table_name": base_table, "sql": "", "error": "筛选条件括号数量不匹配", "error_rows": []}
+
+        join_lines = []
+        joined_tables = {base_table}
+        if self.enableJoinCheckBox.isChecked():
+            for row_index in range(self.joinTableWidget.rowCount()):
+                left_table = self.joinTableWidget.cellWidget(row_index, 0).currentText().strip()
+                left_field = self.joinTableWidget.cellWidget(row_index, 1).currentText().strip()
+                join_type = self.joinTableWidget.cellWidget(row_index, 2).currentText().strip()
+                right_table = self.joinTableWidget.cellWidget(row_index, 3).currentText().strip()
+                right_field = self.joinTableWidget.cellWidget(row_index, 4).currentText().strip()
+                if not all([left_table, left_field, join_type, right_table, right_field]):
+                    return {"table_name": base_table, "sql": "", "error": "关联关系未配置完整，请检查关联设置", "error_rows": []}
+                join_lines.append(
+                    f'{join_type} "{right_table}" ON "{left_table}"."{left_field}" = "{right_table}"."{right_field}"')
+                joined_tables.add(left_table)
+                joined_tables.add(right_table)
+
+        if any(table_name != base_table for table_name in referenced_tables) and not self.enableJoinCheckBox.isChecked():
+            return {"table_name": base_table, "sql": "", "error": "当前查询使用了其他表字段，请先配置表关联关系", "error_rows": []}
+
+        if any(table_name not in joined_tables for table_name in referenced_tables):
+            return {"table_name": base_table, "sql": "", "error": "存在未参与关联的筛选表，请检查关联设置", "error_rows": []}
+
+        select_clause = "*"
+        expression_selects = []
+        if table_widget is not None:
+            expression_selects = self.build_expression_selects(table_widget)
+        if expression_selects:
+            select_clause = ", ".join(expression_selects)
+
+        sql_lines = [f"SELECT {select_clause}", f'FROM "{base_table}"']
+        sql_lines.extend(join_lines)
+        if where_clauses:
+            sql_lines.append("WHERE")
+            sql_lines.append("    " + "\n    ".join(where_clauses))
+        if order_clauses:
+            sql_lines.append("ORDER BY")
+            sql_lines.append("    " + ", ".join(order_clauses))
+        sql_lines[-1] = sql_lines[-1] + ";"
+        return {"table_name": base_table, "sql": "\n".join(sql_lines), "error": "", "error_rows": []}
+
+    def build_qualified_condition_sql(self, table_name, field_name, operator, input_value):
+        qualified_field = f'"{table_name}"."{field_name}"'
+        if operator in ["IS NULL", "IS NOT NULL"]:
+            return f"{qualified_field} {operator}"
+        if not operator:
+            return ""
+        if operator in ["IN", "NOT IN"]:
+            values = [value.strip() for value in input_value.split(",") if value.strip()]
+            if not values:
+                return ""
+            escaped_values = [value.replace("'", "''") for value in values]
+            quoted_values = ", ".join([f"'{value}'" for value in escaped_values])
+            return f"{qualified_field} {operator} ({quoted_values})"
+        if input_value == "":
+            return ""
+        escaped_value = input_value.replace("'", "''")
+        return f"{qualified_field} {operator} '{escaped_value}'"
+
     def refresh_sql_examples(self):
-        sql_result = self.build_current_sql()
-        if not sql_result["table_name"]:
-            self.sqlPreviewTextEdit.clear()
-            return
-        if sql_result["error"]:
-            self.sqlPreviewTextEdit.setPlainText(sql_result["error"])
-            return
-        self.sqlPreviewTextEdit.setPlainText(sql_result["sql"])
+        pass
+
+    def select_all_filters(self):
+        for row_index in range(self.filterTableWidget.rowCount()):
+            self.set_checkbox_value(self.filterTableWidget, row_index, 1, True)
+
+    def clear_filters(self):
+        for row_index in range(self.filterTableWidget.rowCount()):
+            self.set_checkbox_value(self.filterTableWidget, row_index, 1, False)
+            self.filterTableWidget.cellWidget(row_index, 2).setCurrentText("")
+            self.filterTableWidget.cellWidget(row_index, 3).setCurrentText("AND")
+            self.filterTableWidget.cellWidget(row_index, 4).setCurrentText("=")
+            self.filterTableWidget.cellWidget(row_index, 5).clear()
+            self.filterTableWidget.cellWidget(row_index, 6).setCurrentText("")
+            self.update_value_widget_state(self.filterTableWidget, row_index)
+
+    def clear_sorts(self):
+        for row_index in range(self.filterTableWidget.rowCount()):
+            self.filterTableWidget.cellWidget(row_index, 7).setCurrentText("")
 
     def generate_result(self):
         if not self.db_path:
@@ -394,7 +857,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         sql_result = self.build_current_sql()
         if sql_result["error"]:
             self.statusbar.showMessage(sql_result["error"])
-            self.sqlPreviewTextEdit.setPlainText(sql_result["error"])
+            QMessageBox.warning(self, "筛选条件有误", sql_result["error"])
             return
 
         self.run_sql_text(sql_result["sql"])
@@ -467,6 +930,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.table_headers = {}
         self.expressionGroupBox.hide()
         self.headerTabWidget.clear()
+        self.filterTableWidget.setRowCount(0)
         self.clear_expression_table()
         self.sqlPreviewTextEdit.clear()
         self.resultTableWidget.clear()
@@ -489,7 +953,7 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.expressionGroupBox.setVisible(bool(self.table_headers))
         self.clear_expression_table()
         self.show_headers(self.table_headers)
-        self.sqlPreviewTextEdit.clear()
+        self.filterTableWidget.setRowCount(0)
         self.resultTableWidget.clear()
         self.resultTableWidget.setRowCount(0)
         self.resultTableWidget.setColumnCount(0)
