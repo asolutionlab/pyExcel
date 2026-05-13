@@ -36,12 +36,12 @@ class Ui_MainWindow(object):
         self.selectFileButton = QPushButton(self.toolbarGroupBox)
         self.selectFileButton.setObjectName(u"selectFileButton")
         self.toolbarLayout.addWidget(self.selectFileButton)
-        self.joinQueryButton = QPushButton(self.toolbarGroupBox)
-        self.joinQueryButton.setObjectName(u"joinQueryButton")
-        self.toolbarLayout.addWidget(self.joinQueryButton)
         self.generateButton = QPushButton(self.toolbarGroupBox)
         self.generateButton.setObjectName(u"generateButton")
         self.toolbarLayout.addWidget(self.generateButton)
+        self.clearDatabaseButton = QPushButton(self.toolbarGroupBox)
+        self.clearDatabaseButton.setObjectName(u"clearDatabaseButton")
+        self.toolbarLayout.addWidget(self.clearDatabaseButton)
         self.saveButton = QPushButton(self.toolbarGroupBox)
         self.saveButton.setObjectName(u"saveButton")
         self.toolbarLayout.addWidget(self.saveButton)
@@ -156,7 +156,7 @@ class Ui_MainWindow(object):
         MainWindow.setWindowTitle(
             QCoreApplication.translate("MainWindow", u"表格文件处理工具", None))
         self.fieldConfigGroupBox.setTitle(
-            QCoreApplication.translate("MainWindow", u"字段配置", None))
+            QCoreApplication.translate("MainWindow", u"表结构", None))
         self.expressionLabel.setText(
             QCoreApplication.translate("MainWindow", u"表达式列表", None))
         self.expressionEmptyLabel.setText(
@@ -170,13 +170,13 @@ class Ui_MainWindow(object):
             QCoreApplication.translate("MainWindow", u"检索结果", None))
         self.selectFileButton.setText(
             QCoreApplication.translate("MainWindow", u"选择文件", None))
-        self.joinQueryButton.setText(
-            QCoreApplication.translate("MainWindow", u"联合查询", None))
         self.sqlPreviewTextEdit.setPlaceholderText(
             QCoreApplication.translate("MainWindow", u"这里会显示可直接使用的 SQL 查询示例",
                                        None))
         self.generateButton.setText(
             QCoreApplication.translate("MainWindow", u"生成", None))
+        self.clearDatabaseButton.setText(
+            QCoreApplication.translate("MainWindow", u"清空数据库", None))
         self.saveButton.setText(
             QCoreApplication.translate("MainWindow", u"保存", None))
         self.buttonBox.button(QDialogButtonBox.Ok).setText(

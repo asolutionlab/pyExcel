@@ -37,7 +37,6 @@ py-modules = [
   "sql_builder",
   "style_helper",
   "table_ui_helper",
-  "join_query_dialog",
 ]
 
 [tool.black]

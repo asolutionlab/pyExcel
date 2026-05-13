@@ -1,9 +1,7 @@
 from PySide2.QtCore import Qt
-from PySide2.QtGui import QColor, QFont
+from PySide2.QtGui import QFont
 from PySide2.QtWidgets import (
     QApplication,
-    QCheckBox,
-    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLineEdit,
@@ -20,14 +18,11 @@ import os
 import sys
 import pandas as pd
 
-from file_service import convert_to_database
-from join_query_dialog import JoinQueryDialog
+from file_service import (clear_database_tables, create_empty_database,
+                          import_file_to_database, remove_table_from_database)
 from query_service import execute_sql, save_dataframe_to_excel
-from sql_builder import build_table_sql, normalize_expression
+from sql_builder import normalize_expression
 from style_helper import apply_button_style, set_button_role
-from table_ui_helper import (create_checkbox_widget, create_combo_widget,
-                             create_operator_widget, create_parenthesis_widget,
-                             create_value_widget)
 from mainWin import Ui_MainWindow
 
 
@@ -74,18 +69,19 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         set_button_role(self.saveButton, "save")
         set_button_role(self.buttonBox.button(self.buttonBox.Ok), "danger")
         self.selected_file = ""
-        self.db_path = ""
+        self.db_path = create_empty_database()
         self.current_result = pd.DataFrame()
         self.table_headers = {}
-        self.joinQueryButton.hide()
         self.expressionGroupBox.hide()
-        self.statusbar.showMessage("请选择 .xlsx 或 .csv 文件")
+        self.statusbar.showMessage(f"数据库已创建: {self.db_path} | 请选择 .xlsx 或 .csv 文件")
         self.selectFileButton.clicked.connect(self.select_file)
-        self.joinQueryButton.clicked.connect(self.open_join_query_dialog)
         self.generateButton.clicked.connect(self.generate_result)
         self.saveButton.clicked.connect(self.save_result)
+        self.clearDatabaseButton.clicked.connect(self.clear_database)
         self.buttonBox.accepted.connect(self.close_tool)
         self.headerTabWidget.setTabPosition(self.headerTabWidget.North)
+        self.headerTabWidget.setTabsClosable(True)
+        self.headerTabWidget.tabCloseRequested.connect(self.remove_table_tab)
         self.headerTabWidget.currentChanged.connect(self.on_tab_changed)
         self.addExpressionButton.clicked.connect(self.add_expression_row)
         self.initialize_expression_table()
@@ -115,15 +111,15 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         button_width = 116
         button_height = 36
         self.selectFileButton.setMinimumWidth(button_width)
-        self.joinQueryButton.setMinimumWidth(button_width)
         self.generateButton.setMinimumWidth(button_width)
         self.saveButton.setMinimumWidth(button_width)
+        self.clearDatabaseButton.setMinimumWidth(button_width)
         self.buttonBox.button(self.buttonBox.Ok).setMinimumWidth(button_width)
 
         self.selectFileButton.setMinimumHeight(button_height)
-        self.joinQueryButton.setMinimumHeight(button_height)
         self.generateButton.setMinimumHeight(button_height)
         self.saveButton.setMinimumHeight(button_height)
+        self.clearDatabaseButton.setMinimumHeight(button_height)
         self.buttonBox.button(
             self.buttonBox.Ok).setMinimumHeight(button_height)
         self.addExpressionButton.setMinimumHeight(button_height)
@@ -259,40 +255,44 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         self.refresh_sql_examples()
 
     def select_file(self):
-        file_path, _ = QFileDialog.getOpenFileName(
+        file_paths, _ = QFileDialog.getOpenFileNames(
             self, "选择文件", "", "Excel Files (*.xlsx);;CSV Files (*.csv)")
-        if not file_path:
+        if not file_paths:
             return
 
-        self.remove_temp_db()
-        self.selected_file = file_path
-        self.db_path, self.table_headers = convert_to_database(file_path)
-        self.joinQueryButton.setVisible(len(self.table_headers) > 1)
+        old_selected_file = self.selected_file
+        old_table_headers = dict(self.table_headers)
+        imported_table_headers = {}
+        imported_files = []
+        try:
+            for file_path in file_paths:
+                new_table_headers = import_file_to_database(file_path, self.db_path)
+                imported_table_headers.update(new_table_headers)
+                imported_files.append(file_path)
+        except Exception as error:
+            self.statusbar.showMessage(f"文件导入失败: {error}")
+            QMessageBox.critical(self, "文件导入失败",
+                                 f"无法导入文件：\n{error}")
+            self.selected_file = old_selected_file
+            self.table_headers = old_table_headers
+            return
+
+        self.selected_file = imported_files[-1]
+        self.table_headers.update(imported_table_headers)
         self.expressionGroupBox.setVisible(bool(self.table_headers))
         self.clear_expression_table()
         self.show_headers(self.table_headers)
+        if imported_table_headers:
+            latest_table_name = next(reversed(imported_table_headers))
+            self.headerTabWidget.setCurrentIndex(
+                list(self.table_headers.keys()).index(latest_table_name))
         self.refresh_sql_examples()
         self.resultTableWidget.clear()
         self.resultTableWidget.setRowCount(0)
         self.resultTableWidget.setColumnCount(0)
         self.current_result = pd.DataFrame()
         self.statusbar.showMessage(
-            f"源文件: {self.selected_file} | 数据库文件: {self.db_path}")
-
-    def open_join_query_dialog(self):
-        if not self.db_path or not self.table_headers:
-            self.statusbar.showMessage("请先选择文件并生成数据库")
-            return
-
-        dialog = JoinQueryDialog(
-            self.table_headers,
-            self,
-            apply_callback=None,
-            preview_callback=self.sqlPreviewTextEdit.setPlainText,
-        )
-        if dialog.exec_() == QDialog.Accepted:
-            self.sqlPreviewTextEdit.setPlainText(dialog.generated_sql)
-            self.run_sql_text(dialog.generated_sql)
+            f"已导入 {len(imported_files)} 个文件 | 数据库文件: {self.db_path} | 当前表数量: {len(self.table_headers)}")
 
     def run_sql_text(self, sql_text):
         try:
@@ -307,15 +307,14 @@ class mainWindow(QMainWindow, Ui_MainWindow):
 
     def show_headers(self, table_headers):
         self.headerTabWidget.clear()
-        for table_name, headers in table_headers.items():
+        for table_name, table_meta in table_headers.items():
+            headers = table_meta["headers"]
+            display_name = table_meta["display_name"]
             tab = QWidget()
             layout = QVBoxLayout(tab)
             table_widget = QTableWidget(tab)
-            table_widget.setColumnCount(10)
-            table_widget.setHorizontalHeaderLabels([
-                "字段名", "显示", "条件", "左括号", "连接符", "条件符", "条件值", "右括号", "分组列",
-                "排序"
-            ])
+            table_widget.setColumnCount(1)
+            table_widget.setHorizontalHeaderLabels(["字段名"])
             table_widget.setRowCount(len(headers))
             table_widget.verticalHeader().setVisible(False)
             table_widget.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -323,112 +322,18 @@ class mainWindow(QMainWindow, Ui_MainWindow):
             for row_index, header in enumerate(headers):
                 table_widget.setItem(row_index, 0,
                                      QTableWidgetItem(str(header)))
-                table_widget.setCellWidget(
-                    row_index, 1,
-                    create_checkbox_widget(self.refresh_sql_examples, True))
-                table_widget.setCellWidget(
-                    row_index, 2,
-                    create_checkbox_widget(self.refresh_sql_examples, False))
-                table_widget.setCellWidget(
-                    row_index, 3,
-                    create_parenthesis_widget(self.refresh_sql_examples,
-                                              ["", "(", "((", "((("]))
-                table_widget.setCellWidget(
-                    row_index, 4,
-                    create_combo_widget(self.refresh_sql_examples,
-                                        ["AND", "OR"],
-                                        enabled=row_index != 0))
-                operator_widget = create_operator_widget(
-                    self.refresh_sql_examples, self.on_operator_changed,
-                    table_widget, row_index)
-                table_widget.setCellWidget(row_index, 5, operator_widget)
-                value_widget = create_value_widget(self.refresh_sql_examples)
-                table_widget.setCellWidget(row_index, 6, value_widget)
-                table_widget.setCellWidget(
-                    row_index, 7,
-                    create_parenthesis_widget(self.refresh_sql_examples,
-                                              ["", ")", "))", ")))"]))
-                table_widget.setCellWidget(
-                    row_index, 8,
-                    create_checkbox_widget(self.refresh_sql_examples, False))
-                table_widget.setCellWidget(
-                    row_index, 9,
-                    create_combo_widget(self.refresh_sql_examples,
-                                        ["", "升序", "降序"]))
-                self.update_value_widget_state(table_widget, row_index)
             table_widget.horizontalHeader().setStretchLastSection(True)
             table_widget.horizontalHeader().setDefaultAlignment(Qt.AlignCenter)
             table_widget.verticalHeader().setDefaultSectionSize(34)
             table_widget.setAlternatingRowColors(True)
-            for row_index in range(table_widget.rowCount()):
-                for column_index in [3, 4, 5, 7, 9]:
-                    combo_box = table_widget.cellWidget(
-                        row_index, column_index)
-                    if combo_box is not None:
-                        combo_box.setMinimumHeight(34)
-                value_widget = table_widget.cellWidget(row_index, 6)
-                if value_widget is not None:
-                    value_widget.setMinimumHeight(34)
             layout.addWidget(table_widget)
-            self.headerTabWidget.addTab(tab, table_name)
-
-    def on_operator_changed(self, table_widget, row_index):
-        self.update_value_widget_state(table_widget, row_index)
-
-    def update_value_widget_state(self, table_widget, row_index):
-        operator = self.get_combo_value(table_widget, row_index, 5)
-        line_edit = table_widget.cellWidget(row_index, 6)
-        if operator in ["IS NULL", "IS NOT NULL"]:
-            line_edit.clear()
-            line_edit.setEnabled(False)
-            line_edit.setPlaceholderText("")
-        elif operator in ["IN", "NOT IN"]:
-            line_edit.setEnabled(True)
-            line_edit.setPlaceholderText("多个值请用逗号分隔")
-        else:
-            line_edit.setEnabled(True)
-            line_edit.setPlaceholderText("")
+            self.headerTabWidget.addTab(tab, display_name)
 
     def get_current_table_widget(self):
         current_widget = self.headerTabWidget.currentWidget()
         if current_widget is None:
             return None
         return current_widget.findChild(QTableWidget)
-
-    def get_checkbox_value(self, table_widget, row_index, column_index):
-        cell_widget = table_widget.cellWidget(row_index, column_index)
-        checkbox = cell_widget.findChild(QCheckBox)
-        return checkbox.isChecked()
-
-    def get_combo_value(self, table_widget, row_index, column_index):
-        combo_box = table_widget.cellWidget(row_index, column_index)
-        return combo_box.currentText()
-
-    def get_input_value(self, table_widget, row_index, column_index):
-        line_edit = table_widget.cellWidget(row_index, column_index)
-        return line_edit.text().strip()
-
-    def clear_row_highlight(self, table_widget, row_index):
-        for column_index in range(table_widget.columnCount()):
-            item = table_widget.item(row_index, column_index)
-            if item is not None:
-                item.setBackground(QColor("white"))
-            cell_widget = table_widget.cellWidget(row_index, column_index)
-            if cell_widget is not None:
-                cell_widget.setStyleSheet("")
-
-    def highlight_row(self, table_widget, row_index):
-        for column_index in range(table_widget.columnCount()):
-            item = table_widget.item(row_index, column_index)
-            if item is not None:
-                item.setBackground(QColor("#ffd6d6"))
-            cell_widget = table_widget.cellWidget(row_index, column_index)
-            if cell_widget is not None:
-                cell_widget.setStyleSheet("background-color: #ffd6d6;")
-
-    def clear_all_highlights(self, table_widget):
-        for row_index in range(table_widget.rowCount()):
-            self.clear_row_highlight(table_widget, row_index)
 
     def build_expression_selects(self, table_widget):
         available_fields = [
@@ -458,46 +363,17 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         if table_widget is None:
             return {"table_name": "", "sql": "", "error": "", "error_rows": []}
 
-        self.clear_all_highlights(table_widget)
         table_name = table_widget.property("table_name")
-        rows_state = []
-        for row_index in range(table_widget.rowCount()):
-            rows_state.append({
-                "row_index":
-                row_index,
-                "field_name":
-                table_widget.item(row_index, 0).text(),
-                "display":
-                self.get_checkbox_value(table_widget, row_index, 1),
-                "condition":
-                self.get_checkbox_value(table_widget, row_index, 2),
-                "left_parenthesis":
-                self.get_combo_value(table_widget, row_index, 3),
-                "connector":
-                self.get_combo_value(table_widget, row_index, 4),
-                "operator":
-                self.get_combo_value(table_widget, row_index, 5),
-                "input_value":
-                self.get_input_value(table_widget, row_index, 6),
-                "right_parenthesis":
-                self.get_combo_value(table_widget, row_index, 7),
-                "group":
-                self.get_checkbox_value(table_widget, row_index, 8),
-                "sort":
-                self.get_combo_value(table_widget, row_index, 9),
-            })
-
-        sql_result = build_table_sql(table_name, rows_state)
-        for row_index in sql_result["error_rows"]:
-            self.highlight_row(table_widget, row_index)
+        sql_result = {
+            "table_name": table_name,
+            "sql": f'SELECT * FROM "{table_name}"',
+            "error": "",
+            "error_rows": [],
+        }
         expression_selects = self.build_expression_selects(table_widget)
-        if expression_selects and sql_result["sql"]:
-            if "SELECT *" in sql_result["sql"]:
-                sql_result["sql"] = sql_result["sql"].replace(
-                    "SELECT *", f"SELECT {', '.join(expression_selects)}", 1)
-            else:
-                sql_result["sql"] = sql_result["sql"].replace(
-                    "SELECT ", f"SELECT {', '.join(expression_selects)}, ", 1)
+        if expression_selects:
+            sql_result["sql"] = (
+                f'SELECT {", ".join(expression_selects)} FROM "{table_name}"')
         return sql_result
 
     def refresh_sql_examples(self):
@@ -553,7 +429,13 @@ class mainWindow(QMainWindow, Ui_MainWindow):
         if not save_path.lower().endswith(".xlsx"):
             save_path += ".xlsx"
 
-        save_dataframe_to_excel(self.current_result, save_path)
+        try:
+            save_dataframe_to_excel(self.current_result, save_path)
+        except Exception as error:
+            self.statusbar.showMessage(f"保存失败: {error}")
+            QMessageBox.critical(self, "保存失败",
+                                 f"无法保存 Excel 文件：\n{error}")
+            return
         self.statusbar.showMessage(f"已保存为 xlsx: {save_path}")
 
     def remove_temp_db(self):
@@ -563,6 +445,61 @@ class mainWindow(QMainWindow, Ui_MainWindow):
             except OSError as error:
                 self.statusbar.showMessage(f"删除数据库文件失败: {error}")
         self.db_path = ""
+
+    def ask_confirm(self, title, message):
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Question)
+        dialog.setWindowTitle(title)
+        dialog.setText(message)
+        yes_button = dialog.addButton("是", QMessageBox.YesRole)
+        no_button = dialog.addButton("否", QMessageBox.NoRole)
+        dialog.setDefaultButton(no_button)
+        dialog.exec_()
+        return dialog.clickedButton() == yes_button
+
+    def clear_database(self):
+        if not self.ask_confirm(
+                "确认清空数据库",
+                "确定要清空当前数据库中的所有表吗？该操作会移除所有已导入的表结构和查询结果。"):
+            return
+        clear_database_tables(self.db_path)
+        self.selected_file = ""
+        self.table_headers = {}
+        self.expressionGroupBox.hide()
+        self.headerTabWidget.clear()
+        self.clear_expression_table()
+        self.sqlPreviewTextEdit.clear()
+        self.resultTableWidget.clear()
+        self.resultTableWidget.setRowCount(0)
+        self.resultTableWidget.setColumnCount(0)
+        self.current_result = pd.DataFrame()
+        self.statusbar.showMessage(f"数据库已清空: {self.db_path}")
+
+    def remove_table_tab(self, index):
+        if index < 0 or index >= len(self.table_headers):
+            return
+        table_name = list(self.table_headers.keys())[index]
+        display_name = self.table_headers[table_name]["display_name"]
+        if not self.ask_confirm(
+                "确认删除数据表",
+                f"确定要删除表“{display_name}”吗？该操作会同时从数据库和页面中移除该表。"):
+            return
+        remove_table_from_database(self.db_path, table_name)
+        self.table_headers.pop(table_name, None)
+        self.expressionGroupBox.setVisible(bool(self.table_headers))
+        self.clear_expression_table()
+        self.show_headers(self.table_headers)
+        self.sqlPreviewTextEdit.clear()
+        self.resultTableWidget.clear()
+        self.resultTableWidget.setRowCount(0)
+        self.resultTableWidget.setColumnCount(0)
+        self.current_result = pd.DataFrame()
+        if self.table_headers:
+            next_index = min(index, len(self.table_headers) - 1)
+            self.headerTabWidget.setCurrentIndex(next_index)
+            self.refresh_sql_examples()
+        self.statusbar.showMessage(
+            f"已删除表: {display_name} | 当前表数量: {len(self.table_headers)}")
 
     def close_tool(self):
         self.close()

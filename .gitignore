@@ -84,6 +84,13 @@ target/
 *.xlsx
 *.csv
 .DS_Store
+.openharness/
+*.tmp
+*.bak
+
+# Python caches in nested test/app directories
+**/__pycache__/
+**/.DS_Store
 
 # IPython
 profile_default/
