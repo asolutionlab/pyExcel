@@ -8,6 +8,9 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 
 
+CSV_ENCODINGS = ["utf-8", "utf-8-sig", "gbk", "gb18030"]
+
+
 def normalize_table_name(name):
     normalized_name = re.sub(r"\W+", "_", str(name)).strip("_")
     return normalized_name or "sheet_data"
@@ -66,6 +69,7 @@ def import_file_to_database(file_path, db_path):
     engine = create_engine(f"sqlite:///{db_path}")
     table_headers = {}
     file_name = os.path.splitext(os.path.basename(file_path))[0]
+    imported_encoding = None
 
     if file_path.lower().endswith(".xlsx"):
         excel_data = pd.read_excel(file_path, sheet_name=None)
@@ -77,7 +81,20 @@ def import_file_to_database(file_path, db_path):
                 "display_name": build_table_display_name(file_path, sheet_name),
             }
     else:
-        dataframe = pd.read_csv(file_path)
+        dataframe = None
+        last_error = None
+        for encoding in CSV_ENCODINGS:
+            try:
+                dataframe = pd.read_csv(file_path,
+                                        encoding=encoding,
+                                        low_memory=False)
+                imported_encoding = encoding
+                break
+            except UnicodeDecodeError as error:
+                last_error = error
+        if dataframe is None:
+            raise last_error
+
         table_name = normalize_table_name(file_name)
         dataframe.to_sql(table_name, engine, if_exists="replace", index=False)
         table_headers[table_name] = {
@@ -86,6 +103,6 @@ def import_file_to_database(file_path, db_path):
         }
 
     engine.dispose()
-    return table_headers
+    return {"table_headers": table_headers, "encoding": imported_encoding}
 
 

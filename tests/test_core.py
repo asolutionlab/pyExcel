@@ -90,10 +90,26 @@ def test_import_file_to_database_returns_headers_and_writes_table(tmp_path):
     pd.DataFrame([{"金额": 100, "税额": 13}]).to_csv(csv_path, index=False)
     db_path = create_empty_database(str(tmp_path / "demo.db"))
 
-    table_headers = import_file_to_database(str(csv_path), db_path)
+    table_headers = import_file_to_database(str(csv_path), db_path)["table_headers"]
     result = execute_sql(db_path, 'SELECT * FROM "orders"')
 
     assert table_headers == {"orders": {"headers": ["金额", "税额"], "display_name": "orders"}}
+    assert len(result) == 1
+    assert list(result.columns) == ["金额", "税额"]
+
+
+def test_import_gbk_csv_file_to_database(tmp_path):
+    from query_service import execute_sql
+    import pandas as pd
+
+    csv_path = tmp_path / "gbk_orders.csv"
+    pd.DataFrame([{"金额": 100, "税额": 13}]).to_csv(csv_path, index=False, encoding="gbk")
+    db_path = create_empty_database(str(tmp_path / "demo.db"))
+
+    table_headers = import_file_to_database(str(csv_path), db_path)["table_headers"]
+    result = execute_sql(db_path, 'SELECT * FROM "gbk_orders"')
+
+    assert table_headers == {"gbk_orders": {"headers": ["金额", "税额"], "display_name": "gbk_orders"}}
     assert len(result) == 1
     assert list(result.columns) == ["金额", "税额"]
 
@@ -108,8 +124,8 @@ def test_import_multiple_files_to_database_accumulates_tables(tmp_path):
     pd.DataFrame([{"姓名": "张三", "等级": "A"}]).to_csv(csv_path_2, index=False)
     db_path = create_empty_database(str(tmp_path / "demo.db"))
 
-    headers_1 = import_file_to_database(str(csv_path_1), db_path)
-    headers_2 = import_file_to_database(str(csv_path_2), db_path)
+    headers_1 = import_file_to_database(str(csv_path_1), db_path)["table_headers"]
+    headers_2 = import_file_to_database(str(csv_path_2), db_path)["table_headers"]
     orders = execute_sql(db_path, 'SELECT * FROM "orders"')
     customers = execute_sql(db_path, 'SELECT * FROM "customers"')
 
